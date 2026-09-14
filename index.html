@@ -503,6 +503,17 @@
   .qr-btn svg, .info-btn svg{ width:13px; height:13px; }
   .qr-btn:active, .info-btn:active{ background:var(--border); }
 
+  .priority-icon{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:20px;
+    height:20px;
+    color:#E65A5A;
+    flex-shrink:0;
+  }
+  .priority-icon svg{ width:16px; height:16px; }
+
   .add-list-btn{
     display:inline-flex;
     align-items:center;
@@ -1030,6 +1041,7 @@
   const PLUS_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
   const INFO_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
   const CHECK_ICON_SVG = `<svg class="list-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+  const PRIORITY_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
 
   // ---- Usage list: a separate spreadsheet (On-hand + weekly usage),
   // loaded via Load File > Usage and matched onto the main item list by
@@ -1041,6 +1053,28 @@
     onHand: 'On-hand',
     weeklyUsage: 'Weekly Avg Usage BRG'
   };
+
+  // ---- Priority scoring: days of cover = On-hand ÷ (Weekly usage ÷ 7).
+  // Anything under this many days is flagged high priority in the pick
+  // list. Only usable once the Usage file has been loaded — if it hasn't,
+  // or an item has no usage row, no priority is shown for it at all.
+  const LOW_STOCK_DAYS_THRESHOLD = 2;
+
+  function daysOfCover(code){
+    if(!usageLoaded) return null;
+    const stats = usageData[code.toUpperCase()];
+    if(!stats) return null;
+    const onHand = Number(stats.onHand);
+    const weeklyUsage = Number(stats.weeklyUsage);
+    if(stats.onHand === null || Number.isNaN(onHand)) return null;
+    if(stats.weeklyUsage === null || Number.isNaN(weeklyUsage) || weeklyUsage <= 0) return null;
+    return onHand / (weeklyUsage / 7);
+  }
+
+  function isHighPriority(code){
+    const cover = daysOfCover(code);
+    return cover !== null && cover < LOW_STOCK_DAYS_THRESHOLD;
+  }
 
   // A handful of real-shaped rows so the app is usable before you load your file
   const SAMPLE_ROWS = [
@@ -1203,6 +1237,47 @@
       };
     });
     return map;
+  }
+
+  // ---- Persistent locator storage ----
+  // Saved to the phone's local storage so the app opens with your last
+  // loaded stock list instead of demo data. Loading a new file merges
+  // into this rather than replacing it wholesale — see mergeLocatorItems.
+  const LOCATOR_STORAGE_KEY = 'stockfinder_locator_v1';
+
+  function saveLocatorData(itemList, createdDate){
+    try{
+      localStorage.setItem(LOCATOR_STORAGE_KEY, JSON.stringify({
+        items: itemList,
+        createdDate: createdDate.toISOString()
+      }));
+    }catch(e){
+      // Storage full/unavailable — the app keeps working this session,
+      // it just won't remember the data next time it's opened.
+    }
+  }
+
+  function loadStoredLocatorData(){
+    try{
+      const raw = localStorage.getItem(LOCATOR_STORAGE_KEY);
+      if(!raw) return null;
+      const parsed = JSON.parse(raw);
+      if(!parsed || !Array.isArray(parsed.items) || !parsed.createdDate) return null;
+      return { items: parsed.items, createdDate: new Date(parsed.createdDate) };
+    }catch(e){
+      return null;
+    }
+  }
+
+  // Upsert by item code: rows in the new file overwrite matching codes
+  // (fresh location/UOM/description), anything only in the old stored set
+  // — e.g. a location that's empty today and so didn't appear in today's
+  // sheet — is carried over unchanged rather than dropped.
+  function mergeLocatorItems(oldItems, newItems){
+    const map = new Map();
+    oldItems.forEach(i => map.set(i.code, i));
+    newItems.forEach(i => map.set(i.code, i));
+    return Array.from(map.values());
   }
 
   function formatUKDate(d){
@@ -1467,13 +1542,21 @@
       listItemsEl.innerHTML = `<div class="list-empty">Nothing on the list yet — tap the + next to an item to add it.</div>`;
       return;
     }
-    const sorted = [...pickList].sort((a, b) => compareLocations(a.location, b.location));
+    // High-priority (low stock cover) items bubble to the top of the list;
+    // within each group (priority / normal), still sorted by location zone.
+    const sorted = [...pickList].sort((a, b) => {
+      const aP = isHighPriority(a.code) ? 0 : 1;
+      const bP = isHighPriority(b.code) ? 0 : 1;
+      if(aP !== bP) return aP - bP;
+      return compareLocations(a.location, b.location);
+    });
     listItemsEl.innerHTML = sorted.map(i => `
       <div class="list-row">
         <div class="row-main">
           <div class="code-line">
             <span class="code">${escapeHTML(i.code)}</span>
             ${i.uom ? `<span class="uom-badge">${escapeHTML(i.uom)}</span>` : ''}
+            ${isHighPriority(i.code) ? `<span class="priority-icon" title="Low stock — under ${LOW_STOCK_DAYS_THRESHOLD} days cover">${PRIORITY_ICON_SVG}</span>` : ''}
           </div>
           <div class="name">${escapeHTML(i.name)}</div>
         </div>
@@ -1754,10 +1837,13 @@
           throw new Error('No rows found — check the column headers match.');
         }
         const createdDate = result.createdDate || new Date(file.lastModified);
+        const stored = loadStoredLocatorData();
+        const merged = stored ? mergeLocatorItems(stored.items, result.items) : result.items;
+        saveLocatorData(merged, createdDate);
         const days = daysBetween(createdDate, new Date());
         const tier = tierForAge(days);
         statusEl.className = `status status-pill tier-${tier}`;
-        loadItems(result.items, `Database Created: ${formatUKDate(createdDate)}`);
+        loadItems(merged, `Database Created: ${formatUKDate(createdDate)}`);
         if(tier === 'red') showScanWarning('Data is over 2 days old, please check if Data is still valid!');
       }catch(err){
         statusEl.className = 'status';
@@ -1768,9 +1854,19 @@
     reader.readAsArrayBuffer(file);
   });
 
-  // start with sample data so the app is usable immediately
-  statusEl.className = 'status';
-  loadItems(rowsToItems(SAMPLE_ROWS), 'demo data<span class="demo-tag">SAMPLE</span>');
+  // Start from whatever was saved last session, so you don't have to
+  // reselect the file every time you open the app. The age tier is
+  // recalculated live against today's date even if nothing new was loaded.
+  const storedLocator = loadStoredLocatorData();
+  if(storedLocator && storedLocator.items.length > 0){
+    const days = daysBetween(storedLocator.createdDate, new Date());
+    const tier = tierForAge(days);
+    statusEl.className = `status status-pill tier-${tier}`;
+    loadItems(storedLocator.items, `Database Created: ${formatUKDate(storedLocator.createdDate)}`);
+  }else{
+    statusEl.className = 'status';
+    loadItems(rowsToItems(SAMPLE_ROWS), 'demo data<span class="demo-tag">SAMPLE</span>');
+  }
 
   // Timed to the new splash sequence: door opens + glass sweeps (0-1.6s),
   // boxes pop in one at a time (2.0s/2.7s/3.4s), "WyApps" slides in at the

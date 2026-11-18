@@ -636,7 +636,7 @@
     font-weight:600;
     font-size:15px;
   }
-  .list-header-actions{ display:flex; gap:10px; align-items:center; }
+  .list-header-actions{ display:flex; gap:8px; align-items:center; }
   .list-clear-btn, .list-close-btn{
     font-family:'IBM Plex Sans', sans-serif;
     font-size:13px;
@@ -865,6 +865,123 @@
     background:var(--accent);
     color:var(--bg);
   }
+  /* ---- Pick list: flip + map buttons ---- */
+  .list-flip-btn, .list-map-btn{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:500;
+    background:var(--panel-alt);
+    color:var(--text);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:7px 11px;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .list-flip-btn.on, .list-map-btn.on{
+    background:var(--badge);
+    border-color:var(--badge);
+    color:var(--badge-text);
+  }
+
+  /* ---- Warehouse map (inline above the pick list) ---- */
+  .wm-panel{
+    flex-shrink:0;
+    max-height:46vh;
+    overflow-y:auto;
+    padding:10px 14px 12px;
+    border-bottom:1px solid var(--border);
+    background:var(--panel);
+  }
+  .wm-panel.hidden{ display:none; }
+  .wm-summary{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11.5px;
+    color:var(--text-dim);
+    line-height:1.6;
+    margin-bottom:8px;
+  }
+  .wm-summary b{ color:var(--text); }
+  .wm-fit{ width:100%; overflow:hidden; position:relative; }
+  .wm-inner{
+    --wm-u:16px; /* keep in sync with WM_UNIT in the script */
+    --wm-double:#4FD6C0;
+    --wm-double-text:#0B1512;
+    --wm-single:#F2A93B;
+    --wm-single-text:#3A2600;
+    width:max-content;
+    transform-origin:0 0;
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:12px;
+  }
+  .wm-axis-row{
+    display:flex; justify-content:space-between; gap:20px;
+    font-size:13px; color:var(--text-dim);
+    font-family:'IBM Plex Mono', monospace;
+    margin-bottom:8px;
+  }
+  .wm-row-label, .wm-mini-label, .wm-x-label{
+    font-size:15px; font-weight:600; line-height:1.2;
+    color:var(--text-dim);
+    font-family:'IBM Plex Mono', monospace;
+    margin-bottom:2px;
+  }
+  .wm-face{ display:flex; height:22px; }
+  .wm-bay{
+    border:1px solid var(--border);
+    flex-shrink:0;
+    font-size:0;
+  }
+  .wm-bay.wm-double{ background:var(--wm-double); }
+  .wm-bay.wm-single{ background:var(--wm-single); }
+  .wm-aisle-gap{ height:12px; }
+
+  /* Alignment comes from the shared grid: AA's three bands sit in the same
+     grid rows as BB, DD/CC and FF/EE, so they line up by construction. */
+  .wm-floor-grid{
+    display:grid;
+    grid-template-columns: auto 16px auto 22px auto 30px;
+    grid-template-rows: repeat(9, auto);
+    row-gap:14px;
+    align-items:start;
+  }
+  .wm-aa-left-cell{ grid-column:1; justify-self:end; }
+  .wm-aa-walkway{
+    grid-column:2;
+    background:repeating-linear-gradient(45deg, var(--icon-border), var(--icon-border) 3px, transparent 3px, transparent 7px);
+    border-radius:3px;
+  }
+  .wm-aa-right-cell{ grid-column:3; justify-self:start; }
+  .wm-main-walkway{
+    grid-column:4;
+    grid-row:1 / 10;
+    background:repeating-linear-gradient(45deg, var(--icon-border), var(--icon-border) 3px, transparent 3px, transparent 7px);
+    border-radius:3px;
+  }
+  .wm-bm-row{ grid-column:5; justify-self:start; }
+  .wm-y-wrap{
+    width:calc(var(--wm-u) * 21); /* matches the main rows: 21 units */
+    display:flex;
+    flex-direction:column;
+    align-items:flex-end;
+  }
+  .wm-x-col{ grid-column:6; grid-row:2 / 9; }
+  .wm-vertical-rack{ display:flex; flex-direction:column; width:30px; }
+  .wm-vbay{
+    border:1px solid var(--border);
+    font-size:0;
+  }
+  .wm-vbay.wm-double{ background:var(--wm-double); }
+  .wm-vbay.wm-gap{ background:transparent; border-color:transparent; }
+
+  /* zones with something on the pick list light up, the rest fade back */
+  .wm-has-hl .wm-face:not(.wm-hl),
+  .wm-has-hl .wm-vertical-rack:not(.wm-hl){ opacity:0.28; }
+  .wm-face.wm-hl, .wm-vertical-rack.wm-hl{
+    outline:3px solid var(--text);
+    outline-offset:2px;
+  }
 </style>
 </head>
 <body>
@@ -999,8 +1116,133 @@
     <div class="list-header">
       <span>Pick List (<span id="list-count">0</span>)</span>
       <div class="list-header-actions">
+        <button class="list-flip-btn" id="list-flip" aria-label="Flip number order">Flip &#8645;</button>
+        <button class="list-map-btn" id="list-map" aria-label="Show warehouse map">Map</button>
         <button class="list-clear-btn" id="list-clear">Clear</button>
         <button class="list-close-btn" id="list-close">Done</button>
+      </div>
+    </div>
+    <div class="wm-panel hidden" id="map-panel">
+      <div class="wm-summary" id="map-summary"></div>
+      <div class="wm-fit" id="map-fit">
+        <div class="wm-inner" id="map-inner">
+          <div class="wm-axis-row"><span>N (top wall)</span><span>X (right wall) &rarr;</span></div>
+          <div class="wm-floor-grid">
+
+    <!-- AA left column: top aligns to BB's row, middle to DD/CC's row, bottom to FF/EE's row -->
+    <div class="wm-aa-left-cell" style="grid-row:7;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-left-top"></div>
+    </div>
+    <div class="wm-aa-left-cell" style="grid-row:6;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-left-mid-a"></div>
+      <div class="wm-aisle-gap" style="height:8px;"></div>
+      <div class="wm-face" id="wm-aa-left-mid-b"></div>
+    </div>
+    <div class="wm-aa-left-cell" style="grid-row:5;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-left-bottom"></div>
+    </div>
+
+    <div class="wm-aa-walkway" style="grid-row:5 / 8;" title="Entrance walkway"></div>
+
+    <div class="wm-aa-right-cell" style="grid-row:7;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-right-top"></div>
+    </div>
+    <div class="wm-aa-right-cell" style="grid-row:6;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-right-mid-a"></div>
+      <div class="wm-aisle-gap" style="height:8px;"></div>
+      <div class="wm-face" id="wm-aa-right-mid-b"></div>
+    </div>
+    <div class="wm-aa-right-cell" style="grid-row:5;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-right-bottom"></div>
+    </div>
+
+    <div class="wm-main-walkway" title="Main warehouse walkway"></div>
+
+    <div class="wm-bm-row" style="grid-row:1;">
+      <div class="wm-row-label">NN</div>
+      <div class="wm-face" id="wm-face-NN" style="margin-left:calc(var(--wm-u) * -2);"></div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:2;">
+      <div class="wm-row-label">MM</div>
+      <div class="wm-face" id="wm-face-MM"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-LL"></div>
+      <div class="wm-row-label">LL</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:3;">
+      <div style="display:flex; align-items:stretch;">
+        <div class="wm-aa-walkway" style="width:16px; margin-right:6px;" title="Stairs"></div>
+        <div>
+          <div class="wm-row-label">KK</div>
+          <div class="wm-face" id="wm-face-KK"></div>
+          <div class="wm-aisle-gap"></div>
+          <div class="wm-face" id="wm-face-JJ"></div>
+          <div class="wm-row-label">JJ</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:4;">
+      <div class="wm-row-label">HH</div>
+      <div class="wm-face" id="wm-face-HH"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-GG"></div>
+      <div class="wm-row-label">GG</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:5;">
+      <div class="wm-row-label">FF</div>
+      <div class="wm-face" id="wm-face-FF"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-EE"></div>
+      <div class="wm-row-label">EE</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:6;">
+      <div class="wm-row-label">DD</div>
+      <div class="wm-face" id="wm-face-DD"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-CC"></div>
+      <div class="wm-row-label">CC</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:7;">
+      <div class="wm-row-label">BB</div>
+      <div class="wm-face" id="wm-face-BB"></div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:8;">
+      <div class="wm-y-wrap">
+        <div class="wm-row-label">Z</div>
+        <div class="wm-face" id="wm-face-Z-a"></div>
+        <div class="wm-aisle-gap"></div>
+        <div class="wm-face" id="wm-face-Z-b"></div>
+        <div class="wm-row-label">Y</div>
+      </div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:9;">
+      <div class="wm-y-wrap">
+        <div class="wm-row-label">Y</div>
+        <div class="wm-face" id="wm-face-Y1"></div>
+      </div>
+    </div>
+
+    <div class="wm-x-col">
+      <div class="wm-x-label">X</div>
+      <div class="wm-vertical-rack" id="wm-x-rack"></div>
+    </div>
+
+  </div>
+        </div>
       </div>
     </div>
     <div id="list-items"></div>
@@ -1132,6 +1374,8 @@
   let torchOn = false;
   let recentScans = [];
   let pickList = [];
+  let pickFlip = false;
+  let mapOpen = false;
   let toastTimer = null;
 
   // ---- Sound: tiny generated tones, no audio files needed ----
@@ -1501,7 +1745,8 @@
   // Sorts by location zone alphabetically (AA, BB, HH, ZZ...), then
   // numerically within items sharing the same zone (so "0.0.8" sorts
   // before "0.0.26", not after, as a plain string sort would do).
-  function compareLocations(a, b){
+  // With flip on, only the numbers reverse — zones always stay A-Z.
+  function compareLocations(a, b, flip){
     const pa = String(a || '').split('.');
     const pb = String(b || '').split('.');
     const zoneA = pa[0] || '';
@@ -1513,7 +1758,7 @@
     for(let i = 0; i < len; i++){
       const va = restA[i] ?? 0;
       const vb = restB[i] ?? 0;
-      if(va !== vb) return va - vb;
+      if(va !== vb) return flip ? vb - va : va - vb;
     }
     return 0;
   }
@@ -1538,6 +1783,7 @@
 
   function renderPickList(){
     listCountEl.textContent = pickList.length;
+    updateMapHighlights();
     if(pickList.length === 0){
       listItemsEl.innerHTML = `<div class="list-empty">Nothing on the list yet — tap the + next to an item to add it.</div>`;
       return;
@@ -1548,7 +1794,7 @@
       const aP = isHighPriority(a.code) ? 0 : 1;
       const bP = isHighPriority(b.code) ? 0 : 1;
       if(aP !== bP) return aP - bP;
-      return compareLocations(a.location, b.location);
+      return compareLocations(a.location, b.location, pickFlip);
     });
     listItemsEl.innerHTML = sorted.map(i => `
       <div class="list-row">
@@ -1604,6 +1850,7 @@
   function openListPanel(){
     renderPickList();
     listOverlayEl.classList.remove('hidden');
+    if(mapOpen) fitMap();
   }
   function hideListPanel(){
     listOverlayEl.classList.add('hidden');
@@ -1878,6 +2125,156 @@
   setTimeout(() => playPopSound(1.15), 2700);
   setTimeout(() => playPopSound(1.3), 3400);
   setTimeout(playSplashFlourish, 3400);
+
+  // ---- Warehouse map ----
+  // Layout copied from warehouse-map.html (verified against the site plan).
+  // Bay widths: double = 2 units, single = 1 unit. Keep WM_UNIT in sync with
+  // --wm-u in the CSS.
+  const WM_UNIT = 16;
+
+  function wmRenderRow(id, pattern){
+    const el = document.getElementById('wm-' + id);
+    if(!el) return;
+    el.style.width = (pattern.reduce((a, b) => a + b, 0) * WM_UNIT) + 'px';
+    pattern.forEach(v => {
+      const cell = document.createElement('div');
+      cell.className = 'wm-bay ' + (v === 2 ? 'wm-double' : 'wm-single');
+      cell.style.flex = v + ' ' + v + ' 0';
+      el.appendChild(cell);
+    });
+  }
+
+  function wmRenderColumn(id, segments){
+    const el = document.getElementById('wm-' + id);
+    if(!el) return;
+    el.style.height = (segments.reduce((a, s) => a + s.units, 0) * WM_UNIT) + 'px';
+    segments.forEach(s => {
+      const cell = document.createElement('div');
+      cell.className = 'wm-vbay ' + (s.type === 'gap' ? 'wm-gap' : 'wm-double');
+      cell.style.flex = s.units + ' ' + s.units + ' 0';
+      el.appendChild(cell);
+    });
+  }
+
+  (function buildWarehouseMap(){
+    const MAIN = [2,2,2,2,2,2,2,2,2,2,1];
+    const JK = [1,2,2,2,2,2,2,2,2,2,1];
+    const NROW = [2,2,2,2,2,2,2,2,2,2,2,2,2]; // 13 doubles, no single
+    ['MM','LL','HH','GG','FF','EE','DD','CC','BB'].forEach(l => wmRenderRow('face-' + l, MAIN));
+    wmRenderRow('face-KK', JK);
+    wmRenderRow('face-JJ', JK);
+    wmRenderRow('face-NN', NROW);
+
+    const aaRight = { top:[2,2,2,2], mid:[1,2,2,2,2], bottom:[2,1,2,1,2,1] };
+    const aaLeft = { top:[2,2,2], mid:[2,2,2], bottom:[2,2,2,1] };
+    wmRenderRow('aa-right-top', aaRight.top);
+    wmRenderRow('aa-right-mid-a', aaRight.mid);
+    wmRenderRow('aa-right-mid-b', aaRight.mid);
+    wmRenderRow('aa-right-bottom', aaRight.bottom);
+    wmRenderRow('aa-left-top', aaLeft.top);
+    wmRenderRow('aa-left-mid-a', aaLeft.mid);
+    wmRenderRow('aa-left-mid-b', aaLeft.mid);
+    wmRenderRow('aa-left-bottom', aaLeft.bottom);
+
+    wmRenderRow('face-Z-a', [2,2,2,2]);
+    wmRenderRow('face-Z-b', [2,2,2,2]);
+    wmRenderRow('face-Y1', [2,2,2,2]);
+
+    wmRenderColumn('x-rack', [
+      {type:'gap', units:2},
+      {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2},
+      {type:'gap', units:2},
+      {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}
+    ]);
+  })();
+
+  // Location zone (the bit before the first dot, e.g. "CC" in CC.0.0.020)
+  // -> which parts of the map light up. Zones are lit as a whole for now —
+  // the bay numbering inside a zone isn't mapped yet. Y has two places on
+  // the plan (the double-sided Y/Z row and the standalone Y row), so both
+  // light up for Y.
+  const WM_AA = ['aa-left-top','aa-left-mid-a','aa-left-mid-b','aa-left-bottom',
+                 'aa-right-top','aa-right-mid-a','aa-right-mid-b','aa-right-bottom'];
+  const WM_ZONE_TARGETS = {
+    NN:['face-NN'], MM:['face-MM'], LL:['face-LL'], KK:['face-KK'], JJ:['face-JJ'],
+    HH:['face-HH'], GG:['face-GG'], FF:['face-FF'], EE:['face-EE'], DD:['face-DD'],
+    CC:['face-CC'], BB:['face-BB'], AA:WM_AA,
+    ZZ:['face-Z-a'], Z:['face-Z-a'],
+    YY:['face-Z-b','face-Y1'], Y:['face-Z-b','face-Y1'],
+    XX:['x-rack'], X:['x-rack']
+  };
+
+  const mapPanelEl = document.getElementById('map-panel');
+  const mapFitEl = document.getElementById('map-fit');
+  const mapInnerEl = document.getElementById('map-inner');
+  const mapSummaryEl = document.getElementById('map-summary');
+  const listMapEl = document.getElementById('list-map');
+  const listFlipEl = document.getElementById('list-flip');
+
+  function updateMapHighlights(){
+    const counts = {};
+    pickList.forEach(i => {
+      if(!i.location) return;
+      const z = String(i.location).split('.')[0].trim().toUpperCase();
+      if(z) counts[z] = (counts[z] || 0) + 1;
+    });
+    mapInnerEl.querySelectorAll('.wm-hl').forEach(el => el.classList.remove('wm-hl'));
+    let anyLit = false;
+    const unmapped = [];
+    Object.keys(counts).forEach(z => {
+      const targets = WM_ZONE_TARGETS[z];
+      if(!targets){ unmapped.push(z); return; }
+      targets.forEach(id => {
+        const el = document.getElementById('wm-' + id);
+        if(el){ el.classList.add('wm-hl'); anyLit = true; }
+      });
+    });
+    mapInnerEl.classList.toggle('wm-has-hl', anyLit);
+
+    const zones = Object.keys(counts).sort();
+    if(zones.length === 0){
+      mapSummaryEl.textContent = 'Add items to the pick list to light up their zones.';
+    }else{
+      let s = 'On your list: ' + zones.filter(z => !unmapped.includes(z))
+        .map(z => `<b>${escapeHTML(z)}</b> &times;${counts[z]}`).join(' &middot; ');
+      if(unmapped.length){
+        s += (zones.length > unmapped.length ? ' &middot; ' : '') +
+          'not on map: ' + unmapped.map(z => escapeHTML(z)).join(', ');
+      }
+      mapSummaryEl.innerHTML = s;
+    }
+  }
+
+  // The map is drawn at full size, then scaled down to the panel's width.
+  function fitMap(){
+    mapInnerEl.style.transform = 'none';
+    const natW = mapInnerEl.offsetWidth;
+    const natH = mapInnerEl.offsetHeight;
+    const avail = mapFitEl.clientWidth;
+    if(!natW || !avail) return;
+    const scale = Math.min(1, avail / natW);
+    mapInnerEl.style.transform = `scale(${scale})`;
+    mapFitEl.style.height = Math.ceil(natH * scale) + 'px';
+  }
+
+  listMapEl.addEventListener('click', () => {
+    mapOpen = !mapOpen;
+    mapPanelEl.classList.toggle('hidden', !mapOpen);
+    listMapEl.classList.toggle('on', mapOpen);
+    if(mapOpen){
+      updateMapHighlights();
+      fitMap();
+    }
+  });
+  window.addEventListener('resize', () => { if(mapOpen) fitMap(); });
+
+  listFlipEl.addEventListener('click', () => {
+    pickFlip = !pickFlip;
+    listFlipEl.classList.toggle('on', pickFlip);
+    renderPickList();
+    showToast(pickFlip ? 'Highest number first' : 'Lowest number first');
+  });
+  updateMapHighlights();
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

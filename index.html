@@ -1815,6 +1815,7 @@
   const PREFERS_REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   listItemsEl.addEventListener('click', (e) => {
+    if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
     const btn = e.target.closest('.list-check-btn');
     if(!btn || btn.disabled) return;
     btn.disabled = true;
@@ -1841,13 +1842,16 @@
   });
 
   listClearEl.addEventListener('click', () => {
+    if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
     pickList = [];
     renderPickList();
     updateFab();
     hideListPanel();
   });
 
+  let listOpenedAt = 0;
   function openListPanel(){
+    listOpenedAt = Date.now();
     renderPickList();
     listOverlayEl.classList.remove('hidden');
     if(mapOpen) fitMap();
@@ -1857,6 +1861,7 @@
   }
   listCloseEl.addEventListener('click', hideListPanel);
   listOverlayEl.addEventListener('click', (e) => {
+    if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
     if(e.target === listOverlayEl) hideListPanel();
   });
 
@@ -1894,9 +1899,15 @@
     }
   });
 
-  listFabEl.addEventListener('pointerup', () => {
-    fabDragging = false;
-    if(!fabMoved) openListPanel();
+  listFabEl.addEventListener('pointerup', () => { fabDragging = false; });
+  listFabEl.addEventListener('pointercancel', () => { fabDragging = false; });
+  // Opening on 'click' (not pointerup) matters: the browser fires its click
+  // AFTER pointerup, so opening on pointerup put the panel under the finger
+  // just in time to catch that click on a row's tick or the Clear button.
+  listFabEl.addEventListener('click', (e) => {
+    e.preventDefault();
+    if(fabMoved){ fabMoved = false; return; } // that click just ended a drag
+    openListPanel();
   });
 
   function startScan(){

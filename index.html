@@ -935,6 +935,11 @@
   }
   .wm-bay.wm-double{ background:var(--wm-double); }
   .wm-bay.wm-single{ background:var(--wm-single); }
+  /* Bulk push-back bays (S, R, P) are shaded blue like the double bays, so
+     a run of them reads as one bulk block instead of separate single bays. */
+  #wm-face-S .wm-bay.wm-single,
+  #wm-face-R .wm-bay.wm-single,
+  #wm-face-P .wm-bay.wm-single{ background:var(--wm-double); }
   .wm-aisle-gap{ height:12px; }
   .wm-bay.wm-labelled{
     display:flex; align-items:center; justify-content:center;
@@ -1178,12 +1183,14 @@
       <div class="wm-face" id="wm-aa-right-bottom"></div>
     </div>
 
-    <!-- Bulk push-back bays: S and R side by side, P facing them -->
+    <!-- Bulk push-back bays: S and R side by side, P facing them. On the plan
+         P's run is one bay longer at each end, so S and R are inset one bay
+         from its left edge: P overhangs S/R by 1 bay left and 2 bays right. -->
     <div class="wm-aa-right-cell" style="grid-row:8 / 10;">
       <div class="wm-mini-label">S &middot; R &middot; P</div>
-      <div class="wm-face" id="wm-face-S"></div>
+      <div class="wm-face" id="wm-face-S" style="margin-left:var(--wm-u);"></div>
       <div class="wm-aisle-gap" style="height:6px;"></div>
-      <div class="wm-face" id="wm-face-R"></div>
+      <div class="wm-face" id="wm-face-R" style="margin-left:var(--wm-u);"></div>
       <div class="wm-aisle-gap" style="height:6px;"></div>
       <div class="wm-face" id="wm-face-P"></div>
     </div>

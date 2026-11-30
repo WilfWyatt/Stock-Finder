@@ -1,0 +1,2408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#14171A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F0EA" media="(prefers-color-scheme: light)">
+<title>Stock Finder</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+  :root{
+    --bg:#14171A;
+    --panel:#1C2024;
+    --panel-alt:#22262B;
+    --border:#2C3238;
+    --text:#E7E5E0;
+    --text-dim:#8A9099;
+    --accent:#F2A93B;
+    --accent-dim:#C98A2E;
+    --badge:#4FD6C0;
+    --badge-text:#0B1512;
+    --icon-border:#4B535C;
+    --icon-color:#B9C0C7;
+  }
+
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#F2F0EA;
+      --panel:#FFFFFF;
+      --panel-alt:#EAE7DF;
+      --border:#DBD7CC;
+      --text:#1C1F22;
+      --text-dim:#6E7278;
+      --icon-border:#DBD7CC;
+      --icon-color:#6E7278;
+    }
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{
+    margin:0; padding:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'IBM Plex Sans', sans-serif;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  .app{
+    max-width:480px;
+    margin:0 auto;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+  }
+
+  header{
+    padding:20px 18px 14px;
+    border-bottom:1px solid var(--border);
+  }
+
+  .titlebar{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom:14px;
+  }
+
+  h1{
+    font-size:19px;
+    font-weight:600;
+    margin:0;
+    letter-spacing:0.2px;
+  }
+
+  .status{
+    font-size:12px;
+    color:var(--text-dim);
+    font-family:'IBM Plex Mono', monospace;
+    text-align:right;
+    max-width:210px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+
+  .status-pill{
+    display:inline-flex;
+    align-items:center;
+    font-size:11.5px;
+    font-weight:600;
+    padding:5px 11px;
+    border-radius:12px;
+    border:1px solid transparent;
+  }
+  .status-pill.tier-green{
+    background:rgba(111,191,115,0.16);
+    border-color:rgba(111,191,115,0.4);
+    color:#6FBF73;
+  }
+  .status-pill.tier-amber{
+    background:rgba(242,169,59,0.16);
+    border-color:rgba(242,169,59,0.4);
+    color:var(--accent);
+  }
+  .status-pill.tier-red{
+    background:rgba(230,90,90,0.16);
+    border-color:rgba(230,90,90,0.4);
+    color:#E65A5A;
+  }
+
+  .warn-card{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:26px 22px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:14px;
+    max-width:300px;
+    width:100%;
+    text-align:center;
+  }
+  .warn-icon{
+    width:44px;
+    height:44px;
+    border-radius:50%;
+    background:rgba(230,90,90,0.16);
+    color:#E65A5A;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:22px;
+    font-weight:700;
+    flex-shrink:0;
+  }
+  .warn-text{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:14px;
+    color:var(--text);
+    line-height:1.5;
+  }
+  .warn-close{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:600;
+    color:var(--bg);
+    background:var(--accent);
+    border:none;
+    border-radius:8px;
+    padding:9px 24px;
+    cursor:pointer;
+  }
+
+  .search-row{
+    display:flex;
+    gap:8px;
+  }
+
+  .search-row.secondary{
+    margin-top:8px;
+  }
+
+  .search-wrap{
+    position:relative;
+    flex:1;
+    min-width:0;
+    display:flex;
+  }
+
+  input[type="search"]{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:8px;
+    color:var(--text);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:16px;
+    padding:12px 34px 12px 14px;
+    outline:none;
+    min-width:0;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button{
+    -webkit-appearance:none;
+    appearance:none;
+  }
+
+  input[type="search"]:focus{
+    border-color:var(--accent-dim);
+  }
+
+  input[type="search"]::placeholder{
+    color:var(--text-dim);
+  }
+
+  .clear-btn{
+    position:absolute;
+    right:5px;
+    top:50%;
+    transform:translateY(-50%);
+    width:26px;
+    height:26px;
+    border:none;
+    background:transparent;
+    color:var(--text-dim);
+    font-size:19px;
+    line-height:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    border-radius:6px;
+    padding:0;
+  }
+  .clear-btn:active{ background:var(--border); }
+
+  .recent-scans{
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    padding:10px 18px 4px;
+  }
+  .recent-chip{
+    flex-shrink:0;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color:var(--text);
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    border-radius:14px;
+    padding:6px 12px;
+    white-space:nowrap;
+    cursor:pointer;
+  }
+  .recent-chip:active{ background:var(--border); }
+
+  .load-btn{
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    color:var(--text);
+    border-radius:8px;
+    padding:0 14px;
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:500;
+    cursor:pointer;
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+
+  .load-btn:active{
+    background:var(--border);
+  }
+
+  .load-menu-wrap{
+    position:relative;
+    flex-shrink:0;
+  }
+
+  .load-menu{
+    position:absolute;
+    top:calc(100% + 6px);
+    right:0;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:10px;
+    overflow:hidden;
+    z-index:50;
+    min-width:190px;
+    box-shadow:0 8px 24px rgba(0,0,0,0.35);
+  }
+  .load-menu.hidden{ display:none; }
+
+  .load-menu-item{
+    display:flex;
+    flex-direction:column;
+    align-items:flex-start;
+    gap:2px;
+    width:100%;
+    padding:10px 14px;
+    background:transparent;
+    border:none;
+    border-bottom:1px solid var(--border);
+    text-align:left;
+    cursor:pointer;
+  }
+  .load-menu-item:last-child{ border-bottom:none; }
+  .load-menu-item:active{ background:var(--panel-alt); }
+
+  .load-menu-title{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13.5px;
+    font-weight:600;
+    color:var(--text);
+  }
+  .load-menu-sub{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:11px;
+    color:var(--text-dim);
+  }
+
+  #file-input, #usage-file-input{ display:none; }
+
+  main{
+    flex:1;
+    overflow-y:auto;
+    padding:6px 0 40px;
+  }
+
+  .count-row{
+    padding:12px 18px 4px;
+    font-size:12px;
+    color:var(--text-dim);
+    font-family:'IBM Plex Mono', monospace;
+  }
+
+  .row{
+    padding:13px 18px;
+    border-bottom:1px solid var(--border);
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:12px;
+  }
+
+  .row-main{ min-width:0; }
+
+  .code-line{
+    display:flex;
+    align-items:center;
+    gap:7px;
+  }
+
+  .code{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:700;
+    font-size:14.5px;
+    color:var(--accent);
+    letter-spacing:0.3px;
+  }
+
+  .uom-badge,
+  .loc-badge{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:700;
+    font-size:13px;
+    color:var(--badge-text);
+    background:var(--badge);
+    border-radius:7px;
+    padding:5px 10px;
+    line-height:1.3;
+    flex-shrink:0;
+    white-space:nowrap;
+  }
+
+  .name{
+    font-size:13.5px;
+    color:var(--text);
+    margin-top:3px;
+    line-height:1.4;
+  }
+
+
+
+  .empty{
+    padding:60px 30px;
+    text-align:center;
+    color:var(--text-dim);
+    font-size:14px;
+    line-height:1.6;
+  }
+
+  .empty strong{
+    display:block;
+    color:var(--text);
+    font-size:15px;
+    margin-bottom:6px;
+    font-weight:600;
+  }
+
+  .demo-tag{
+    display:inline-block;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10px;
+    color:var(--bg);
+    background:var(--accent);
+    padding:2px 6px;
+    border-radius:4px;
+    margin-left:6px;
+    vertical-align:middle;
+  }
+
+  .splash{
+    position:fixed;
+    inset:0;
+    background:var(--bg);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:16px;
+    z-index:9999;
+    animation: splash-out 0.5s ease 5.0s forwards;
+  }
+
+  .splash-stage{
+    position:relative;
+    width:160px;
+    height:160px;
+    flex-shrink:0;
+  }
+
+  .warehouse-icon{ position:absolute; inset:0; }
+
+  .wh-shutter{
+    -webkit-clip-path: inset(0 0 0% 0);
+    clip-path: inset(0 0 0% 0);
+    animation: shutter-open 1.1s ease-in 0.5s forwards;
+  }
+
+  .wh-box{
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity:0;
+    transform: scale(0.25);
+  }
+  .wh-box.pop-1{ animation: box-pop 0.55s cubic-bezier(.34,1.56,.64,1) 2.0s forwards; }
+  .wh-box.pop-2{ animation: box-pop 0.55s cubic-bezier(.34,1.56,.64,1) 2.7s forwards; }
+  .wh-box.pop-3{ animation: box-pop 0.55s cubic-bezier(.34,1.56,.64,1) 3.4s forwards; }
+
+  .glass-wrap{
+    position:absolute;
+    top:0; left:0;
+    width:56px;
+    height:56px;
+    animation: glass-move 1.6s cubic-bezier(.45,0,.2,1) forwards;
+  }
+
+  .splash-logo{
+    font-family:'Fredoka', 'IBM Plex Sans', sans-serif;
+    font-weight:600;
+    font-size:22px;
+    letter-spacing:1px;
+    color:var(--accent);
+    opacity:0;
+    transform: translateX(-260px);
+    animation: logo-slide-in 1.1s cubic-bezier(.16,.84,.44,1) 3.4s forwards;
+  }
+
+  @keyframes shutter-open{
+    to{ -webkit-clip-path: inset(0 0 100% 0); clip-path: inset(0 0 100% 0); }
+  }
+
+  @keyframes box-pop{
+    0%   { opacity:0; transform: scale(0.25); }
+    60%  { opacity:1; transform: scale(1.15); }
+    100% { opacity:1; transform: scale(1); }
+  }
+
+  @keyframes glass-move{
+    0%   { transform: translate(10px, 93px); opacity:1; }
+    25%  { transform: translate(96px, 20px); }
+    50%  { transform: translate(26px, 13px); }
+    75%  { transform: translate(90px, 96px); }
+    88%  { transform: translate(58px, 58px); opacity:1; }
+    100% { transform: translate(58px, 58px); opacity:0; }
+  }
+
+  @keyframes logo-slide-in{
+    0%   { transform: translateX(-260px); opacity:0; }
+    60%  { opacity:1; }
+    100% { transform: translateX(0); opacity:1; }
+  }
+
+  @keyframes splash-out{
+    to{ opacity:0; visibility:hidden; }
+  }
+
+  .code-line{ flex-wrap:wrap; }
+
+  .qr-btn, .info-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:23px;
+    height:23px;
+    border:1px solid var(--icon-border);
+    border-radius:6px;
+    background:var(--panel-alt);
+    color:var(--icon-color);
+    flex-shrink:0;
+    padding:0;
+    cursor:pointer;
+  }
+  .qr-btn svg, .info-btn svg{ width:13px; height:13px; }
+  .qr-btn:active, .info-btn:active{ background:var(--border); }
+
+  .priority-icon{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:20px;
+    height:20px;
+    color:#E65A5A;
+    flex-shrink:0;
+  }
+  .priority-icon svg{ width:16px; height:16px; }
+
+  .add-list-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:28px;
+    height:28px;
+    border:1px solid var(--accent-dim);
+    border-radius:7px;
+    background:transparent;
+    color:var(--accent);
+    flex-shrink:0;
+    padding:0;
+    cursor:pointer;
+    align-self:center;
+  }
+  .add-list-btn svg{ width:15px; height:15px; }
+  .add-list-btn:active{ background:var(--accent); color:var(--bg); }
+
+  .loc-wrap{
+    display:flex;
+    flex-direction:column;
+    align-items:flex-end;
+    gap:6px;
+    flex-shrink:0;
+  }
+
+  .list-fab{
+    position:fixed;
+    right:20px;
+    bottom:28px;
+    width:52px;
+    height:52px;
+    border-radius:50%;
+    background:var(--accent);
+    color:var(--bg);
+    border:none;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    box-shadow:0 4px 16px rgba(0,0,0,0.45);
+    z-index:400;
+    touch-action:none;
+    cursor:grab;
+  }
+  .list-fab svg{ width:22px; height:22px; }
+  .list-fab-count{
+    position:absolute;
+    top:-4px;
+    right:-4px;
+    background:var(--badge);
+    color:var(--badge-text);
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:700;
+    font-size:11px;
+    min-width:18px;
+    height:18px;
+    border-radius:9px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:0 4px;
+  }
+
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:28px;
+    transform:translate(-50%, 12px);
+    background:var(--panel-alt);
+    color:var(--text);
+    border:1px solid var(--border);
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:500;
+    padding:10px 18px;
+    border-radius:20px;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.25s ease, transform 0.25s ease;
+    z-index:600;
+    max-width:80%;
+    text-align:center;
+  }
+  .toast.show{
+    opacity:1;
+    transform:translate(-50%, 0);
+  }
+
+  .list-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.6);
+    display:flex;
+    align-items:flex-end;
+    justify-content:center;
+    z-index:500;
+  }
+  .list-overlay.hidden{ display:none; }
+
+  .list-panel{
+    background:var(--bg);
+    width:100%;
+    max-width:480px;
+    max-height:75vh;
+    border-radius:16px 16px 0 0;
+    border:1px solid var(--border);
+    border-bottom:none;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  .list-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:16px 18px;
+    border-bottom:1px solid var(--border);
+    font-family:'IBM Plex Sans', sans-serif;
+    font-weight:600;
+    font-size:15px;
+  }
+  .list-header-actions{ display:flex; gap:8px; align-items:center; }
+  .list-clear-btn, .list-close-btn{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:500;
+    background:var(--panel-alt);
+    color:var(--text);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:7px 13px;
+    cursor:pointer;
+  }
+  .list-close-btn{ background:var(--accent); color:var(--bg); border-color:var(--accent); }
+
+  #list-items{
+    overflow-y:auto;
+    padding-bottom:10px;
+  }
+
+  .list-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:12px 18px;
+    border-bottom:1px solid var(--border);
+    overflow:hidden;
+    max-height:200px;
+    transition:
+      transform 0.25s ease,
+      opacity 0.25s ease,
+      max-height 0.3s ease 0.25s,
+      padding-top 0.3s ease 0.25s,
+      padding-bottom 0.3s ease 0.25s,
+      border-color 0.3s ease 0.25s;
+  }
+  .list-row.removing{
+    transform:translateX(-110%);
+    opacity:0;
+    max-height:0;
+    padding-top:0;
+    padding-bottom:0;
+    border-color:transparent;
+  }
+  @media (prefers-reduced-motion: reduce){
+    .list-row{
+      transition:
+        opacity 0.01s linear,
+        max-height 0.01s linear,
+        padding-top 0.01s linear,
+        padding-bottom 0.01s linear,
+        border-color 0.01s linear;
+    }
+  }
+  .list-row .row-main{ min-width:0; flex:1; }
+  .list-check-btn{
+    flex-shrink:0;
+    width:26px;
+    height:26px;
+    border:2px solid var(--icon-border);
+    border-radius:7px;
+    background:transparent;
+    color:transparent;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:0;
+    cursor:pointer;
+    transition:background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .list-check-btn:active{ background:var(--panel-alt); }
+  .list-check-btn.checked{
+    background:var(--badge);
+    border-color:var(--badge);
+    color:var(--badge-text);
+  }
+  .list-check-btn:disabled{ cursor:default; }
+  .list-check-icon{ width:15px; height:15px; }
+
+  .list-empty{
+    padding:40px 24px;
+    text-align:center;
+    color:var(--text-dim);
+    font-size:13px;
+  }
+
+  .qr-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.78);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index:500;
+    padding:24px;
+  }
+  .qr-overlay.hidden{ display:none; }
+
+  .qr-card{
+    background:#F5F4F0;
+    border-radius:16px;
+    padding:22px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:14px;
+    max-width:280px;
+    width:100%;
+  }
+  #qr-canvas-holder{
+    width:220px;
+    height:220px;
+    background:#fff;
+    border-radius:8px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+  }
+  .qr-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    color:#14171A;
+    text-align:center;
+    word-break:break-all;
+  }
+  .qr-close{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:600;
+    color:#14171A;
+    background:#E2DFD6;
+    border:none;
+    border-radius:8px;
+    padding:9px 20px;
+    cursor:pointer;
+  }
+
+  .info-header{
+    text-align:center;
+    width:100%;
+  }
+  .info-header .code{
+    display:block;
+    font-size:16px;
+    margin-bottom:4px;
+  }
+  .info-header .name{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:12.5px;
+    color:#5A5E63;
+    line-height:1.4;
+  }
+  .info-stats{
+    width:100%;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+  .info-stat-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:10px;
+    border-bottom:1px solid #E2DFD6;
+    padding-bottom:10px;
+  }
+  .info-stat-row:last-child{ border-bottom:none; padding-bottom:0; }
+  .info-stat-label{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:12.5px;
+    color:#6E7278;
+  }
+  .info-stat-value{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:700;
+    font-size:16px;
+    color:#14171A;
+    white-space:nowrap;
+  }
+  .info-empty{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    color:#6E7278;
+    text-align:center;
+    line-height:1.6;
+  }
+
+  .scan-btn{
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    border-radius:8px;
+    width:44px;
+    flex-shrink:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:var(--text);
+    cursor:pointer;
+    padding:0;
+  }
+  .scan-btn svg{ width:18px; height:18px; }
+  .scan-btn:active{ background:var(--border); }
+
+  .scan-btn.listening{
+    background:var(--accent);
+    color:var(--bg);
+    animation:mic-pulse 1s ease-in-out infinite;
+  }
+  @keyframes mic-pulse{
+    0%,100%{ opacity:1; }
+    50%{ opacity:0.5; }
+  }
+
+  #scan-region{
+    width:240px;
+    max-width:100%;
+    border-radius:8px;
+    overflow:hidden;
+  }
+
+  .scan-actions{
+    display:flex;
+    gap:10px;
+  }
+
+  #scan-torch.on{
+    background:var(--accent);
+    color:var(--bg);
+  }
+  /* ---- Pick list: flip + map buttons ---- */
+  .list-flip-btn, .list-map-btn{
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:500;
+    background:var(--panel-alt);
+    color:var(--text);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:7px 11px;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .list-flip-btn.on, .list-map-btn.on{
+    background:var(--badge);
+    border-color:var(--badge);
+    color:var(--badge-text);
+  }
+
+  /* ---- Warehouse map (inline above the pick list) ---- */
+  .wm-panel{
+    flex-shrink:0;
+    max-height:46vh;
+    overflow-y:auto;
+    padding:10px 14px 12px;
+    border-bottom:1px solid var(--border);
+    background:var(--panel);
+  }
+  .wm-panel.hidden{ display:none; }
+  .wm-summary{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11.5px;
+    color:var(--text-dim);
+    line-height:1.6;
+    margin-bottom:8px;
+  }
+  .wm-summary b{ color:var(--text); }
+  .wm-fit{ width:100%; overflow:hidden; position:relative; }
+  .wm-inner{
+    --wm-u:16px; /* keep in sync with WM_UNIT in the script */
+    --wm-double:#4FD6C0;
+    --wm-double-text:#0B1512;
+    --wm-single:#F2A93B;
+    --wm-single-text:#3A2600;
+    width:max-content;
+    transform-origin:0 0;
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:12px;
+  }
+  .wm-axis-row{
+    display:flex; justify-content:space-between; gap:20px;
+    font-size:13px; color:var(--text-dim);
+    font-family:'IBM Plex Mono', monospace;
+    margin-bottom:8px;
+  }
+  .wm-row-label, .wm-mini-label, .wm-x-label{
+    font-size:15px; font-weight:600; line-height:1.2;
+    color:var(--text-dim);
+    font-family:'IBM Plex Mono', monospace;
+    margin-bottom:2px;
+  }
+  .wm-face{ display:flex; height:22px; }
+  .wm-bay{
+    border:1px solid var(--border);
+    flex-shrink:0;
+    font-size:0;
+  }
+  .wm-bay.wm-double{ background:var(--wm-double); }
+  .wm-bay.wm-single{ background:var(--wm-single); }
+  .wm-aisle-gap{ height:12px; }
+
+  /* Alignment comes from the shared grid: AA's three bands sit in the same
+     grid rows as BB, DD/CC and FF/EE, so they line up by construction. */
+  .wm-floor-grid{
+    display:grid;
+    grid-template-columns: auto 16px auto 22px auto 30px;
+    grid-template-rows: repeat(9, auto);
+    row-gap:14px;
+    align-items:start;
+  }
+  .wm-aa-left-cell{ grid-column:1; justify-self:end; }
+  .wm-aa-walkway{
+    grid-column:2;
+    background:repeating-linear-gradient(45deg, var(--icon-border), var(--icon-border) 3px, transparent 3px, transparent 7px);
+    border-radius:3px;
+  }
+  .wm-aa-right-cell{ grid-column:3; justify-self:start; }
+  .wm-main-walkway{
+    grid-column:4;
+    grid-row:1 / 10;
+    background:repeating-linear-gradient(45deg, var(--icon-border), var(--icon-border) 3px, transparent 3px, transparent 7px);
+    border-radius:3px;
+  }
+  .wm-bm-row{ grid-column:5; justify-self:start; }
+  .wm-y-wrap{
+    width:calc(var(--wm-u) * 21); /* matches the main rows: 21 units */
+    display:flex;
+    flex-direction:column;
+    align-items:flex-end;
+  }
+  .wm-x-col{ grid-column:6; grid-row:2 / 9; }
+  .wm-vertical-rack{ display:flex; flex-direction:column; width:30px; }
+  .wm-vbay{
+    border:1px solid var(--border);
+    font-size:0;
+  }
+  .wm-vbay.wm-double{ background:var(--wm-double); }
+  .wm-vbay.wm-gap{ background:transparent; border-color:transparent; }
+
+  /* zones with something on the pick list light up, the rest fade back */
+  .wm-has-hl .wm-face:not(.wm-hl),
+  .wm-has-hl .wm-vertical-rack:not(.wm-hl){ opacity:0.28; }
+  .wm-face.wm-hl, .wm-vertical-rack.wm-hl{
+    outline:3px solid var(--text);
+    outline-offset:2px;
+  }
+</style>
+</head>
+<body>
+<div class="splash" id="splash" aria-hidden="true">
+  <div class="splash-stage">
+    <svg class="warehouse-icon" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
+      <g stroke="#4FD6C0" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M38 130 L38 78 L28 78 L80 20 L132 78 L122 78 L122 130"/>
+        <line x1="58" y1="48" x2="102" y2="48"/>
+        <line x1="58" y1="62" x2="102" y2="62"/>
+        <rect x="52" y="88" width="56" height="42"/>
+      </g>
+      <g class="wh-shutter">
+        <rect x="55" y="91" width="50" height="36" fill="#4FD6C0" fill-opacity="0.15" stroke="none"/>
+        <line x1="55" y1="100" x2="105" y2="100" stroke="#4FD6C0" stroke-width="3"/>
+        <line x1="55" y1="109" x2="105" y2="109" stroke="#4FD6C0" stroke-width="3"/>
+        <line x1="55" y1="118" x2="105" y2="118" stroke="#4FD6C0" stroke-width="3"/>
+      </g>
+      <g stroke="#4FD6C0" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <rect class="wh-box pop-1" x="55" y="110" width="19" height="18"/>
+        <rect class="wh-box pop-2" x="85" y="110" width="19" height="18"/>
+        <rect class="wh-box pop-3" x="70" y="92" width="19" height="18"/>
+      </g>
+    </svg>
+    <div class="glass-wrap">
+      <svg class="glass-icon" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="22" cy="22" r="14" fill="none" stroke="#F2A93B" stroke-width="6"/>
+        <circle cx="22" cy="22" r="5" fill="#4FD6C0"/>
+        <line x1="32" y1="32" x2="46" y2="46" stroke="#F2A93B" stroke-width="6" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </div>
+  <div class="splash-logo">WyApps</div>
+</div>
+<div class="app">
+  <header>
+    <div class="titlebar">
+      <h1>Stock Finder</h1>
+      <span class="status" id="status">demo data<span class="demo-tag">SAMPLE</span></span>
+    </div>
+    <div class="search-row">
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search code or description..." autocomplete="off">
+        <button class="clear-btn" id="clear-search" aria-label="Clear search" hidden>&times;</button>
+      </div>
+      <button class="scan-btn" id="mic-trigger" aria-label="Search by voice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+      </button>
+      <div class="load-menu-wrap">
+        <button class="load-btn" id="load-trigger">Load File</button>
+        <div class="load-menu hidden" id="load-menu">
+          <button class="load-menu-item" id="load-locator-item">
+            <span class="load-menu-title">Locator</span>
+            <span class="load-menu-sub">Stock put-away list</span>
+          </button>
+          <button class="load-menu-item" id="load-usage-item">
+            <span class="load-menu-title">Usage</span>
+            <span class="load-menu-sub">On-hand &amp; weekly usage</span>
+          </button>
+        </div>
+      </div>
+      <input type="file" id="file-input" accept=".xlsx,.xls,.csv">
+      <input type="file" id="usage-file-input" accept=".xlsx,.xls,.csv">
+    </div>
+    <div class="search-row secondary">
+      <div class="search-wrap">
+        <input type="search" id="search-location" placeholder="Search location..." autocomplete="off">
+        <button class="clear-btn" id="clear-location" aria-label="Clear location search" hidden>&times;</button>
+      </div>
+      <button class="scan-btn" id="scan-trigger" aria-label="Scan a QR code">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      </button>
+    </div>
+    <div class="recent-scans" id="recent-scans" hidden></div>
+  </header>
+
+  <main id="main">
+    <div class="count-row" id="count-row"></div>
+    <div id="results"></div>
+  </main>
+</div>
+
+<div class="qr-overlay hidden" id="qr-overlay">
+  <div class="qr-card">
+    <div id="qr-canvas-holder"></div>
+    <div class="qr-label" id="qr-label"></div>
+    <button class="qr-close" id="qr-close">Close</button>
+  </div>
+</div>
+
+<div class="qr-overlay hidden" id="info-overlay">
+  <div class="qr-card">
+    <div class="info-header">
+      <span class="code" id="info-code"></span>
+      <span class="name" id="info-name"></span>
+    </div>
+    <div class="info-stats" id="info-stats"></div>
+    <button class="qr-close" id="info-close">Close</button>
+  </div>
+</div>
+
+<div class="qr-overlay hidden" id="scan-overlay">
+  <div class="qr-card">
+    <div id="scan-region"></div>
+    <div class="qr-label" id="scan-hint">Point the camera at a QR code</div>
+    <div class="scan-actions">
+      <button class="qr-close" id="scan-torch" hidden>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Torch
+      </button>
+      <button class="qr-close" id="scan-close">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="qr-overlay hidden" id="warn-overlay">
+  <div class="warn-card">
+    <div class="warn-icon">!</div>
+    <div class="warn-text" id="warn-text">Data is over 2 days old, please check if Data is still valid!</div>
+    <button class="warn-close" id="warn-close">Close</button>
+  </div>
+</div>
+
+<button class="list-fab" id="list-fab" hidden aria-label="Open pick list">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+  <span class="list-fab-count" id="list-fab-count">0</span>
+</button>
+
+<div class="toast" id="toast"></div>
+
+<div class="list-overlay hidden" id="list-overlay">
+  <div class="list-panel">
+    <div class="list-header">
+      <span>Pick List (<span id="list-count">0</span>)</span>
+      <div class="list-header-actions">
+        <button class="list-flip-btn" id="list-flip" aria-label="Flip number order">Flip &#8645;</button>
+        <button class="list-map-btn" id="list-map" aria-label="Show warehouse map">Map</button>
+        <button class="list-clear-btn" id="list-clear">Clear</button>
+        <button class="list-close-btn" id="list-close">Done</button>
+      </div>
+    </div>
+    <div class="wm-panel hidden" id="map-panel">
+      <div class="wm-summary" id="map-summary"></div>
+      <div class="wm-fit" id="map-fit">
+        <div class="wm-inner" id="map-inner">
+          <div class="wm-axis-row"><span>N (top wall)</span><span>X (right wall) &rarr;</span></div>
+          <div class="wm-floor-grid">
+
+    <!-- AA left column: top aligns to BB's row, middle to DD/CC's row, bottom to FF/EE's row -->
+    <div class="wm-aa-left-cell" style="grid-row:7;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-left-top"></div>
+    </div>
+    <div class="wm-aa-left-cell" style="grid-row:6;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-left-mid-a"></div>
+      <div class="wm-aisle-gap" style="height:8px;"></div>
+      <div class="wm-face" id="wm-aa-left-mid-b"></div>
+    </div>
+    <div class="wm-aa-left-cell" style="grid-row:5;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-left-bottom"></div>
+    </div>
+
+    <div class="wm-aa-walkway" style="grid-row:5 / 8;" title="Entrance walkway"></div>
+
+    <div class="wm-aa-right-cell" style="grid-row:7;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-right-top"></div>
+    </div>
+    <div class="wm-aa-right-cell" style="grid-row:6;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-right-mid-a"></div>
+      <div class="wm-aisle-gap" style="height:8px;"></div>
+      <div class="wm-face" id="wm-aa-right-mid-b"></div>
+    </div>
+    <div class="wm-aa-right-cell" style="grid-row:5;">
+      <div class="wm-mini-label">AA</div>
+      <div class="wm-face" id="wm-aa-right-bottom"></div>
+    </div>
+
+    <div class="wm-main-walkway" title="Main warehouse walkway"></div>
+
+    <div class="wm-bm-row" style="grid-row:1;">
+      <div class="wm-row-label">NN</div>
+      <div class="wm-face" id="wm-face-NN" style="margin-left:calc(var(--wm-u) * -2);"></div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:2;">
+      <div class="wm-row-label">MM</div>
+      <div class="wm-face" id="wm-face-MM"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-LL"></div>
+      <div class="wm-row-label">LL</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:3;">
+      <div style="display:flex; align-items:stretch;">
+        <div class="wm-aa-walkway" style="width:16px; margin-right:6px;" title="Stairs"></div>
+        <div>
+          <div class="wm-row-label">KK</div>
+          <div class="wm-face" id="wm-face-KK"></div>
+          <div class="wm-aisle-gap"></div>
+          <div class="wm-face" id="wm-face-JJ"></div>
+          <div class="wm-row-label">JJ</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:4;">
+      <div class="wm-row-label">HH</div>
+      <div class="wm-face" id="wm-face-HH"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-GG"></div>
+      <div class="wm-row-label">GG</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:5;">
+      <div class="wm-row-label">FF</div>
+      <div class="wm-face" id="wm-face-FF"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-EE"></div>
+      <div class="wm-row-label">EE</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:6;">
+      <div class="wm-row-label">DD</div>
+      <div class="wm-face" id="wm-face-DD"></div>
+      <div class="wm-aisle-gap"></div>
+      <div class="wm-face" id="wm-face-CC"></div>
+      <div class="wm-row-label">CC</div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:7;">
+      <div class="wm-row-label">BB</div>
+      <div class="wm-face" id="wm-face-BB"></div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:8;">
+      <div class="wm-y-wrap">
+        <div class="wm-row-label">Z</div>
+        <div class="wm-face" id="wm-face-Z-a"></div>
+        <div class="wm-aisle-gap"></div>
+        <div class="wm-face" id="wm-face-Z-b"></div>
+        <div class="wm-row-label">Y</div>
+      </div>
+    </div>
+
+    <div class="wm-bm-row" style="grid-row:9;">
+      <div class="wm-y-wrap">
+        <div class="wm-row-label">Y</div>
+        <div class="wm-face" id="wm-face-Y1"></div>
+      </div>
+    </div>
+
+    <div class="wm-x-col">
+      <div class="wm-x-label">X</div>
+      <div class="wm-vertical-rack" id="wm-x-rack"></div>
+    </div>
+
+  </div>
+        </div>
+      </div>
+    </div>
+    <div id="list-items"></div>
+  </div>
+</div>
+
+<script>
+  // ---- Column mapping: matches the Pick Spreadsheet headers ----
+  // Locator | Item | Item Description | Rev | Primary UOM | On-hand
+  const COLUMNS = {
+    code: 'Item',
+    name: 'Item Description',
+    location: 'Locator',
+    uom: 'Primary UOM'
+  };
+
+  // ---- QR format: matches your warehouse's real labels ----
+  // Item QR = just the bare item code (confirmed from a real label, e.g. "MXA085")
+  // Location QR = a prefix + the locator text (confirmed from a real label: "1LPICK#CC.0.0.020")
+  // Only tested against one location label so far — if a QR from a different
+  // aisle/zone ever decodes with a different prefix, update this constant.
+  const LOCATION_QR_PREFIX = '1LPICK#';
+
+  // Item barcodes on the pallet/LPN labels (the Code 128 ones, not the shelf
+  // QR tags) come out with a leading "P" that isn't shown in the printed
+  // "Item No" text — e.g. scanning "EVE063" actually decodes as "PEVE063".
+  // Stripping just the first character removes that system prefix.
+  // Based on a handful of scans so far — flag it if a different prefix
+  // letter ever turns up on a different label type.
+  const ITEM_SCAN_PREFIX = 'P';
+
+  // The pallet label's LPN barcode (not useful for search) decodes with a
+  // "JBRG" prefix — scans starting with this get ignored entirely rather
+  // than treated as an item code. Based on one label so far.
+  const LPN_BLOCK_PREFIX = 'JBRG';
+
+  const QR_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/><rect x="14" y="19" width="2" height="2"/><rect x="19" y="14" width="2" height="2"/></svg>`;
+  const PLUS_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+  const INFO_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
+  const CHECK_ICON_SVG = `<svg class="list-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+  const PRIORITY_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+
+  // ---- Usage list: a separate spreadsheet (On-hand + weekly usage),
+  // loaded via Load File > Usage and matched onto the main item list by
+  // Item code. Only the BRG site column is used since that's the only
+  // one populated for this warehouse — the NDC/DNB columns in that file
+  // are other sites and usually just show "-".
+  const USAGE_COLUMNS = {
+    code: 'Item',
+    onHand: 'On-hand',
+    weeklyUsage: 'Weekly Avg Usage BRG'
+  };
+
+  // ---- Priority scoring: days of cover = On-hand ÷ (Weekly usage ÷ 7).
+  // Anything under this many days is flagged high priority in the pick
+  // list. Only usable once the Usage file has been loaded — if it hasn't,
+  // or an item has no usage row, no priority is shown for it at all.
+  const LOW_STOCK_DAYS_THRESHOLD = 2;
+
+  function daysOfCover(code){
+    if(!usageLoaded) return null;
+    const stats = usageData[code.toUpperCase()];
+    if(!stats) return null;
+    const onHand = Number(stats.onHand);
+    const weeklyUsage = Number(stats.weeklyUsage);
+    if(stats.onHand === null || Number.isNaN(onHand)) return null;
+    if(stats.weeklyUsage === null || Number.isNaN(weeklyUsage) || weeklyUsage <= 0) return null;
+    return onHand / (weeklyUsage / 7);
+  }
+
+  function isHighPriority(code){
+    const cover = daysOfCover(code);
+    return cover !== null && cover < LOW_STOCK_DAYS_THRESHOLD;
+  }
+
+  // A handful of real-shaped rows so the app is usable before you load your file
+  const SAMPLE_ROWS = [
+    { Locator: 'Loc A', Item: 'Product 1', 'Item Description': 'Product 1 Description goes here.', 'Primary UOM': 'UOM 1' },
+    { Locator: 'Loc B', Item: 'Product 2', 'Item Description': 'Product 2 Description goes here.', 'Primary UOM': 'UOM 2' },
+    { Locator: 'Loc C', Item: 'Product 3', 'Item Description': 'Product 3 Description goes here.', 'Primary UOM': 'UOM 3' },
+    { Locator: 'Loc D', Item: 'Product 4', 'Item Description': 'Product 4 Description goes here.', 'Primary UOM': 'UOM 4' },
+    { Locator: 'Loc E', Item: 'Product 5', 'Item Description': 'Product 5 Description goes here.', 'Primary UOM': 'UOM 5' }
+  ];
+
+  let items = [];
+  let usageData = {};
+  let usageLoaded = false;
+  const searchEl = document.getElementById('search');
+  const searchLocationEl = document.getElementById('search-location');
+  const resultsEl = document.getElementById('results');
+  const countRowEl = document.getElementById('count-row');
+  const statusEl = document.getElementById('status');
+  const loadTrigger = document.getElementById('load-trigger');
+  const fileInput = document.getElementById('file-input');
+  const loadMenuEl = document.getElementById('load-menu');
+  const loadLocatorItem = document.getElementById('load-locator-item');
+  const loadUsageItem = document.getElementById('load-usage-item');
+  const usageFileInput = document.getElementById('usage-file-input');
+  const infoOverlayEl = document.getElementById('info-overlay');
+  const infoCodeEl = document.getElementById('info-code');
+  const infoNameEl = document.getElementById('info-name');
+  const infoStatsEl = document.getElementById('info-stats');
+  const infoCloseEl = document.getElementById('info-close');
+  const qrOverlayEl = document.getElementById('qr-overlay');
+  const qrHolderEl = document.getElementById('qr-canvas-holder');
+  const qrLabelEl = document.getElementById('qr-label');
+  const qrCloseEl = document.getElementById('qr-close');
+  const scanTrigger = document.getElementById('scan-trigger');
+  const scanOverlayEl = document.getElementById('scan-overlay');
+  const scanHintEl = document.getElementById('scan-hint');
+  const scanCloseEl = document.getElementById('scan-close');
+  const warnOverlayEl = document.getElementById('warn-overlay');
+  const warnTextEl = document.getElementById('warn-text');
+  const warnCloseEl = document.getElementById('warn-close');
+  const scanTorchEl = document.getElementById('scan-torch');
+  const micTrigger = document.getElementById('mic-trigger');
+  const clearSearchEl = document.getElementById('clear-search');
+  const clearLocationEl = document.getElementById('clear-location');
+  const recentScansEl = document.getElementById('recent-scans');
+  const listFabEl = document.getElementById('list-fab');
+  const listFabCountEl = document.getElementById('list-fab-count');
+  const toastEl = document.getElementById('toast');
+  const listOverlayEl = document.getElementById('list-overlay');
+  const listCountEl = document.getElementById('list-count');
+  const listItemsEl = document.getElementById('list-items');
+  const listClearEl = document.getElementById('list-clear');
+  const listCloseEl = document.getElementById('list-close');
+  let html5QrScanner = null;
+  let torchOn = false;
+  let recentScans = [];
+  let pickList = [];
+  let pickFlip = false;
+  let mapOpen = false;
+  let toastTimer = null;
+
+  // ---- Sound: tiny generated tones, no audio files needed ----
+  let audioCtx = null;
+  function getAudioContext(){
+    if(!audioCtx){
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if(!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    if(audioCtx.state === 'suspended'){
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+  // Unlock audio on the very first tap anywhere, so sounds triggered later
+  // (e.g. from an async scan callback) are reliably audible.
+  document.addEventListener('pointerdown', () => getAudioContext(), { once: true });
+
+  function playTone({freq, duration = 150, type = 'sine', volume = 0.18, delay = 0}){
+    const ctx = getAudioContext();
+    if(!ctx) return;
+    try{
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration / 1000);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + duration / 1000 + 0.03);
+    }catch(e){}
+  }
+
+  function playScanBeep(){
+    playTone({ freq: 1600, duration: 100, volume: 0.2 });
+  }
+
+  function playNoMatchTone(){
+    playTone({ freq: 210, duration: 180, volume: 0.12 });
+  }
+
+  function playSplashFlourish(){
+    playTone({ freq: 523.25, duration: 110, volume: 0.15, delay: 0 });
+    playTone({ freq: 659.25, duration: 110, volume: 0.15, delay: 0.09 });
+    playTone({ freq: 783.99, duration: 170, volume: 0.16, delay: 0.18 });
+  }
+
+  // Kazoo-style fanfare for finishing the pick list. A kazoo is a buzzy
+  // nasal reed, so: sawtooth + a slightly detuned copy, squeezed through a
+  // bandpass filter, with a touch of vibrato on the held last note.
+  function playKazooNote(freq, start, dur, volume){
+    const ctx = getAudioContext();
+    if(!ctx) return;
+    try{
+      const t0 = ctx.currentTime + start;
+      const t1 = t0 + dur;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + 0.018);
+      gain.gain.setValueAtTime(volume, Math.max(t0 + 0.02, t1 - 0.05));
+      gain.gain.linearRampToValueAtTime(0.0001, t1);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1500;
+      filter.Q.value = 2.2;
+      filter.connect(gain).connect(ctx.destination);
+      [0, 7].forEach(cents => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t0);
+        osc.detune.value = cents;
+        if(dur > 0.3){
+          const lfo = ctx.createOscillator();
+          const lfoGain = ctx.createGain();
+          lfo.frequency.value = 6;
+          lfoGain.gain.value = 9;
+          lfo.connect(lfoGain).connect(osc.detune);
+          lfo.start(t0 + 0.12);
+          lfo.stop(t1 + 0.05);
+        }
+        osc.connect(filter);
+        osc.start(t0);
+        osc.stop(t1 + 0.05);
+      });
+    }catch(e){}
+  }
+
+  function playFanfare(){
+    // G4 C5 E5 G5 ... then a held C6
+    [[392.00, 0.00, 0.11], [523.25, 0.12, 0.11], [659.25, 0.24, 0.11],
+     [783.99, 0.36, 0.14], [1046.50, 0.54, 0.62]
+    ].forEach(([f, s, d]) => playKazooNote(f, s, d, 0.16));
+    try{ if(navigator.vibrate) navigator.vibrate([40, 40, 40, 40, 120]); }catch(e){}
+  }
+
+  function playPopSound(pitch = 1){
+    const ctx = getAudioContext();
+    if(!ctx) return;
+    try{
+      const t0 = ctx.currentTime;
+      const base = 500 * pitch;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base * 1.8, t0);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.6, t0 + 0.09);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.22, t0 + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.13);
+    }catch(e){}
+  }
+
+  function rowsToItems(rows){
+    return rows.map(r => ({
+      code: String(r[COLUMNS.code] ?? '').trim(),
+      name: String(r[COLUMNS.name] ?? '').trim(),
+      location: String(r[COLUMNS.location] ?? '').trim(),
+      uom: String(r[COLUMNS.uom] ?? '').trim()
+    })).filter(i => i.code || i.name);
+  }
+
+  function parseSpreadsheet(arrayBuffer){
+    const wb = XLSX.read(arrayBuffer, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+    const items = rowsToItems(rows);
+    const createdDate = (wb.Props && wb.Props.CreatedDate instanceof Date) ? wb.Props.CreatedDate : null;
+    return { items, createdDate };
+  }
+
+  function parseUsageSpreadsheet(arrayBuffer){
+    const wb = XLSX.read(arrayBuffer, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+    const map = {};
+    rows.forEach(r => {
+      const code = String(r[USAGE_COLUMNS.code] ?? '').trim();
+      if(!code) return;
+      const onHandRaw = r[USAGE_COLUMNS.onHand];
+      const usageRaw = r[USAGE_COLUMNS.weeklyUsage];
+      map[code.toUpperCase()] = {
+        onHand: (onHandRaw === '' || onHandRaw === undefined || onHandRaw === '-') ? null : onHandRaw,
+        weeklyUsage: (usageRaw === '' || usageRaw === undefined || usageRaw === '-') ? null : usageRaw
+      };
+    });
+    return map;
+  }
+
+  // ---- Persistent locator storage ----
+  // Saved to the phone's local storage so the app opens with your last
+  // loaded stock list instead of demo data. Loading a new file merges
+  // into this rather than replacing it wholesale — see mergeLocatorItems.
+  const LOCATOR_STORAGE_KEY = 'stockfinder_locator_v1';
+
+  function saveLocatorData(itemList, createdDate){
+    try{
+      localStorage.setItem(LOCATOR_STORAGE_KEY, JSON.stringify({
+        items: itemList,
+        createdDate: createdDate.toISOString()
+      }));
+    }catch(e){
+      // Storage full/unavailable — the app keeps working this session,
+      // it just won't remember the data next time it's opened.
+    }
+  }
+
+  function loadStoredLocatorData(){
+    try{
+      const raw = localStorage.getItem(LOCATOR_STORAGE_KEY);
+      if(!raw) return null;
+      const parsed = JSON.parse(raw);
+      if(!parsed || !Array.isArray(parsed.items) || !parsed.createdDate) return null;
+      return { items: parsed.items, createdDate: new Date(parsed.createdDate) };
+    }catch(e){
+      return null;
+    }
+  }
+
+  // Upsert by item code: rows in the new file overwrite matching codes
+  // (fresh location/UOM/description), anything only in the old stored set
+  // — e.g. a location that's empty today and so didn't appear in today's
+  // sheet — is carried over unchanged rather than dropped.
+  function mergeLocatorItems(oldItems, newItems){
+    const map = new Map();
+    oldItems.forEach(i => map.set(i.code, i));
+    newItems.forEach(i => map.set(i.code, i));
+    return Array.from(map.values());
+  }
+
+  function formatUKDate(d){
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yy = String(d.getFullYear()).slice(-2);
+    return `${dd}/${mm}/${yy}`;
+  }
+
+  function daysBetween(earlier, later){
+    const d1 = new Date(earlier.getFullYear(), earlier.getMonth(), earlier.getDate());
+    const d2 = new Date(later.getFullYear(), later.getMonth(), later.getDate());
+    return Math.round((d2 - d1) / 86400000);
+  }
+
+  function tierForAge(days){
+    if(days <= 1) return 'green';
+    if(days <= 2) return 'amber';
+    return 'red';
+  }
+
+  function showScanWarning(message){
+    warnTextEl.textContent = message;
+    warnOverlayEl.classList.remove('hidden');
+  }
+  function hideScanWarning(){
+    warnOverlayEl.classList.add('hidden');
+  }
+  warnCloseEl.addEventListener('click', hideScanWarning);
+  warnOverlayEl.addEventListener('click', (e) => {
+    if(e.target === warnOverlayEl) hideScanWarning();
+  });
+
+  let wasNoMatch = false;
+
+  function render(list){
+    if(items.length === 0){
+      resultsEl.innerHTML = `<div class="empty"><strong>No file loaded</strong>Load your pick spreadsheet to start searching.</div>`;
+      countRowEl.textContent = '';
+      wasNoMatch = false;
+      return;
+    }
+    if(list.length === 0){
+      resultsEl.innerHTML = `<div class="empty"><strong>No matches</strong>Try a different code, description or location.</div>`;
+      countRowEl.textContent = '';
+      if(!wasNoMatch) playNoMatchTone();
+      wasNoMatch = true;
+      return;
+    }
+    wasNoMatch = false;
+    countRowEl.textContent = `${list.length} of ${items.length} items`;
+    resultsEl.innerHTML = list.map(i => `
+      <div class="row">
+        <div class="row-main">
+          <div class="code-line">
+            <span class="code">${escapeHTML(i.code)}</span>
+            ${i.uom ? `<span class="uom-badge">${escapeHTML(i.uom)}</span>` : ''}
+            ${i.code ? `<button class="qr-btn" data-qr="${escapeHTML(i.code)}" aria-label="Show QR for item code">${QR_ICON_SVG}</button>` : ''}
+            ${i.code ? `<button class="info-btn" data-info="${escapeHTML(i.code)}" aria-label="Show usage info">${INFO_ICON_SVG}</button>` : ''}
+          </div>
+          <div class="name">${escapeHTML(i.name)}</div>
+        </div>
+        ${i.code ? `<button class="add-list-btn" data-code="${escapeHTML(i.code)}" aria-label="Add to pick list">${PLUS_ICON_SVG}</button>` : ''}
+        ${i.location ? `
+        <div class="loc-wrap">
+          <div class="loc-badge">${escapeHTML(i.location)}</div>
+          <button class="qr-btn" data-qr="${escapeHTML(LOCATION_QR_PREFIX + i.location)}" aria-label="Show QR for location">${QR_ICON_SVG}</button>
+        </div>` : ''}
+      </div>
+    `).join('');
+  }
+
+  function escapeHTML(str){
+    return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+
+  function doSearch(){
+    const q = searchEl.value.trim().toLowerCase();
+    const loc = searchLocationEl.value.trim().toLowerCase();
+    clearSearchEl.hidden = !searchEl.value;
+    clearLocationEl.hidden = !searchLocationEl.value;
+    let filtered = items;
+    if(q){
+      filtered = filtered.filter(i => i.code.toLowerCase().includes(q) || i.name.toLowerCase().includes(q));
+    }
+    if(loc){
+      filtered = filtered.filter(i => i.location.toLowerCase().includes(loc));
+    }
+    render(filtered);
+    return filtered;
+  }
+
+  clearSearchEl.addEventListener('click', () => {
+    searchEl.value = '';
+    doSearch();
+    searchEl.focus();
+  });
+  clearLocationEl.addEventListener('click', () => {
+    searchLocationEl.value = '';
+    doSearch();
+    searchLocationEl.focus();
+  });
+
+  function addRecentScan(value){
+    recentScans = recentScans.filter(v => v !== value);
+    recentScans.unshift(value);
+    recentScans = recentScans.slice(0, 5);
+    renderRecentScans();
+  }
+
+  function renderRecentScans(){
+    if(recentScans.length === 0){
+      recentScansEl.hidden = true;
+      recentScansEl.innerHTML = '';
+      return;
+    }
+    recentScansEl.hidden = false;
+    recentScansEl.innerHTML = recentScans.map(v => `
+      <button class="recent-chip" data-value="${escapeHTML(v)}">${escapeHTML(v)}</button>
+    `).join('');
+  }
+
+  recentScansEl.addEventListener('click', (e) => {
+    const chip = e.target.closest('.recent-chip');
+    if(!chip) return;
+    searchEl.value = chip.dataset.value;
+    doSearch();
+  });
+
+  function loadItems(list, label){
+    items = list;
+    statusEl.innerHTML = label;
+    doSearch();
+  }
+
+  function showQR(text){
+    qrLabelEl.textContent = text.indexOf(LOCATION_QR_PREFIX) === 0
+      ? `PICK ${text.slice(LOCATION_QR_PREFIX.length)}`
+      : text;
+    qrHolderEl.innerHTML = '';
+    new QRCode(qrHolderEl, {
+      text: text,
+      width: 220,
+      height: 220,
+      correctLevel: QRCode.CorrectLevel.M
+    });
+    qrOverlayEl.classList.remove('hidden');
+  }
+
+  function hideQR(){
+    qrOverlayEl.classList.add('hidden');
+  }
+
+  function formatUsageNumber(n){
+    if(n === null || n === undefined || n === '') return '—';
+    const num = Number(n);
+    if(Number.isNaN(num)) return String(n);
+    return Number.isInteger(num) ? String(num) : num.toFixed(1);
+  }
+
+  function showInfo(code){
+    const item = items.find(i => i.code === code);
+    infoCodeEl.textContent = code;
+    infoNameEl.textContent = item ? item.name : '';
+
+    if(!usageLoaded){
+      infoStatsEl.innerHTML = `<div class="info-empty">No usage data loaded yet.<br>Tap Load File &rarr; Usage to add it.</div>`;
+    }else{
+      const stats = usageData[code.toUpperCase()];
+      if(!stats){
+        infoStatsEl.innerHTML = `<div class="info-empty">No usage data for this item.</div>`;
+      }else{
+        infoStatsEl.innerHTML = `
+          <div class="info-stat-row"><span class="info-stat-label">On-hand</span><span class="info-stat-value">${escapeHTML(formatUsageNumber(stats.onHand))}</span></div>
+          <div class="info-stat-row"><span class="info-stat-label">Weekly avg usage (BRG)</span><span class="info-stat-value">${escapeHTML(formatUsageNumber(stats.weeklyUsage))}</span></div>
+        `;
+      }
+    }
+    infoOverlayEl.classList.remove('hidden');
+  }
+
+  function hideInfo(){
+    infoOverlayEl.classList.add('hidden');
+  }
+
+  infoCloseEl.addEventListener('click', hideInfo);
+  infoOverlayEl.addEventListener('click', (e) => {
+    if(e.target === infoOverlayEl) hideInfo();
+  });
+
+  resultsEl.addEventListener('click', (e) => {
+    const infoBtn = e.target.closest('.info-btn');
+    if(infoBtn){
+      showInfo(infoBtn.dataset.info);
+      return;
+    }
+    const qrBtn = e.target.closest('.qr-btn');
+    if(qrBtn){
+      showQR(qrBtn.dataset.qr);
+      return;
+    }
+    const addBtn = e.target.closest('.add-list-btn');
+    if(addBtn){
+      addToPickList(addBtn.dataset.code);
+    }
+  });
+
+  qrOverlayEl.addEventListener('click', (e) => {
+    if(e.target === qrOverlayEl) hideQR();
+  });
+  qrCloseEl.addEventListener('click', hideQR);
+
+  // ---- Pick list ----
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+  }
+
+  // Sorts by location zone alphabetically (AA, BB, HH, ZZ...), then
+  // numerically within items sharing the same zone (so "0.0.8" sorts
+  // before "0.0.26", not after, as a plain string sort would do).
+  // With flip on, only the numbers reverse — zones always stay A-Z.
+  function compareLocations(a, b, flip){
+    const pa = String(a || '').split('.');
+    const pb = String(b || '').split('.');
+    const zoneA = pa[0] || '';
+    const zoneB = pb[0] || '';
+    if(zoneA !== zoneB) return zoneA.localeCompare(zoneB);
+    const restA = pa.slice(1).map(n => parseInt(n, 10) || 0);
+    const restB = pb.slice(1).map(n => parseInt(n, 10) || 0);
+    const len = Math.max(restA.length, restB.length);
+    for(let i = 0; i < len; i++){
+      const va = restA[i] ?? 0;
+      const vb = restB[i] ?? 0;
+      if(va !== vb) return flip ? vb - va : va - vb;
+    }
+    return 0;
+  }
+
+  function addToPickList(code){
+    const item = items.find(i => i.code === code);
+    if(!item) return;
+    if(pickList.some(p => p.code === code)){
+      showToast('Already added');
+      return;
+    }
+    pickList.push(item);
+    updateFab();
+    showToast('Added to list');
+  }
+
+  function updateFab(){
+    listFabEl.hidden = pickList.length === 0;
+    listFabCountEl.textContent = pickList.length;
+    listCountEl.textContent = pickList.length;
+  }
+
+  function renderPickList(){
+    listCountEl.textContent = pickList.length;
+    updateMapHighlights();
+    if(pickList.length === 0){
+      listItemsEl.innerHTML = `<div class="list-empty">Nothing on the list yet — tap the + next to an item to add it.</div>`;
+      return;
+    }
+    // High-priority (low stock cover) items bubble to the top of the list;
+    // within each group (priority / normal), still sorted by location zone.
+    const sorted = [...pickList].sort((a, b) => {
+      const aP = isHighPriority(a.code) ? 0 : 1;
+      const bP = isHighPriority(b.code) ? 0 : 1;
+      if(aP !== bP) return aP - bP;
+      return compareLocations(a.location, b.location, pickFlip);
+    });
+    listItemsEl.innerHTML = sorted.map(i => `
+      <div class="list-row">
+        <div class="row-main">
+          <div class="code-line">
+            <span class="code">${escapeHTML(i.code)}</span>
+            ${i.uom ? `<span class="uom-badge">${escapeHTML(i.uom)}</span>` : ''}
+            ${isHighPriority(i.code) ? `<span class="priority-icon" title="Low stock — under ${LOW_STOCK_DAYS_THRESHOLD} days cover">${PRIORITY_ICON_SVG}</span>` : ''}
+          </div>
+          <div class="name">${escapeHTML(i.name)}</div>
+        </div>
+        ${i.location ? `<div class="loc-badge">${escapeHTML(i.location)}</div>` : ''}
+        <button class="list-check-btn" data-code="${escapeHTML(i.code)}" aria-label="Mark as put away">${CHECK_ICON_SVG}</button>
+      </div>
+    `).join('');
+  }
+
+  // Confetti bursts up out of the bottom of the pick list panel, then falls.
+  function launchConfetti(){
+    if(PREFERS_REDUCED_MOTION) return;
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:900;';
+    const dpr = window.devicePixelRatio || 1;
+    const W = window.innerWidth, H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    document.body.appendChild(cv);
+    const c = cv.getContext('2d');
+    c.scale(dpr, dpr);
+
+    const panel = document.querySelector('.list-panel');
+    const r = panel ? panel.getBoundingClientRect() : { left: 0, right: W, bottom: H };
+    const originY = Math.min(r.bottom, H) - 4;
+    const COLOURS = ['#F2A93B', '#4FD6C0', '#FFFFFF', '#FF6B6B', '#7C9CFF', '#FFD93D'];
+    const parts = [];
+    for(let i = 0; i < 110; i++){
+      const fromLeft = i % 2 === 0;
+      const x = r.left + (r.right - r.left) * (0.1 + Math.random() * 0.8);
+      const angle = (-90 + (Math.random() - 0.5) * 70) * Math.PI / 180;
+      const speed = 11 + Math.random() * 11;
+      parts.push({
+        x, y: originY,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        w: 6 + Math.random() * 6, h: 4 + Math.random() * 5,
+        rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.4,
+        flip: Math.random() * 6.28, vf: 0.1 + Math.random() * 0.2,
+        colour: COLOURS[(Math.random() * COLOURS.length) | 0],
+        delay: Math.random() * 120
+      });
+    }
+    const t0 = performance.now();
+    const DURATION = 2600;
+    function frame(now){
+      const t = now - t0;
+      c.clearRect(0, 0, W, H);
+      const fade = t > DURATION - 500 ? Math.max(0, (DURATION - t) / 500) : 1;
+      parts.forEach(p => {
+        if(t < p.delay) return;
+        p.vx *= 0.985;
+        p.vy = p.vy * 0.985 + 0.42; // drag + gravity
+        p.x += p.vx; p.y += p.vy;
+        p.rot += p.vr; p.flip += p.vf;
+        c.save();
+        c.globalAlpha = fade;
+        c.translate(p.x, p.y);
+        c.rotate(p.rot);
+        c.scale(1, Math.cos(p.flip)); // paper flutter
+        c.fillStyle = p.colour;
+        c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        c.restore();
+      });
+      if(t < DURATION) requestAnimationFrame(frame);
+      else cv.remove();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  const PREFERS_REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  listItemsEl.addEventListener('click', (e) => {
+    if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
+    const btn = e.target.closest('.list-check-btn');
+    if(!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('checked');
+    const row = btn.closest('.list-row');
+    const code = btn.dataset.code;
+
+    const finish = () => {
+      pickList = pickList.filter(p => p.code !== code);
+      renderPickList();
+      updateFab();
+      if(pickList.length === 0){
+        showToast('All items put away');
+        playFanfare();
+        launchConfetti();
+      }
+    };
+
+    if(PREFERS_REDUCED_MOTION){
+      finish();
+      return;
+    }
+
+    // Tick shows first, then the row slides out and fades (0.25s), then it
+    // collapses — which is what pushes the rows below it up into place.
+    setTimeout(() => { if(row) row.classList.add('removing'); }, 150);
+    setTimeout(finish, 700);
+  });
+
+  listClearEl.addEventListener('click', () => {
+    if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
+    pickList = [];
+    renderPickList();
+    updateFab();
+    hideListPanel();
+  });
+
+  let listOpenedAt = 0;
+  function openListPanel(){
+    listOpenedAt = Date.now();
+    renderPickList();
+    listOverlayEl.classList.remove('hidden');
+    if(mapOpen) fitMap();
+  }
+  function hideListPanel(){
+    listOverlayEl.classList.add('hidden');
+  }
+  listCloseEl.addEventListener('click', hideListPanel);
+  listOverlayEl.addEventListener('click', (e) => {
+    if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
+    if(e.target === listOverlayEl) hideListPanel();
+  });
+
+  // Draggable FAB — a tap (no meaningful movement) opens the list;
+  // a drag repositions it instead.
+  let fabDragging = false;
+  let fabMoved = false;
+  let fabStartX = 0, fabStartY = 0, fabOrigX = 0, fabOrigY = 0;
+
+  listFabEl.addEventListener('pointerdown', (e) => {
+    fabDragging = true;
+    fabMoved = false;
+    fabStartX = e.clientX;
+    fabStartY = e.clientY;
+    const rect = listFabEl.getBoundingClientRect();
+    fabOrigX = rect.left;
+    fabOrigY = rect.top;
+    listFabEl.setPointerCapture(e.pointerId);
+  });
+
+  listFabEl.addEventListener('pointermove', (e) => {
+    if(!fabDragging) return;
+    const dx = e.clientX - fabStartX;
+    const dy = e.clientY - fabStartY;
+    if(Math.abs(dx) > 6 || Math.abs(dy) > 6) fabMoved = true;
+    if(fabMoved){
+      const maxX = window.innerWidth - listFabEl.offsetWidth - 8;
+      const maxY = window.innerHeight - listFabEl.offsetHeight - 8;
+      const newX = Math.min(Math.max(8, fabOrigX + dx), maxX);
+      const newY = Math.min(Math.max(8, fabOrigY + dy), maxY);
+      listFabEl.style.left = newX + 'px';
+      listFabEl.style.top = newY + 'px';
+      listFabEl.style.right = 'auto';
+      listFabEl.style.bottom = 'auto';
+    }
+  });
+
+  listFabEl.addEventListener('pointerup', () => { fabDragging = false; });
+  listFabEl.addEventListener('pointercancel', () => { fabDragging = false; });
+  // Opening on 'click' (not pointerup) matters: the browser fires its click
+  // AFTER pointerup, so opening on pointerup put the panel under the finger
+  // just in time to catch that click on a row's tick or the Clear button.
+  listFabEl.addEventListener('click', (e) => {
+    e.preventDefault();
+    if(fabMoved){ fabMoved = false; return; } // that click just ended a drag
+    openListPanel();
+  });
+
+  function startScan(){
+    scanHintEl.textContent = 'Point the camera at a QR code';
+    scanTorchEl.hidden = true;
+    scanTorchEl.classList.remove('on');
+    torchOn = false;
+    scanOverlayEl.classList.remove('hidden');
+    html5QrScanner = new Html5Qrcode('scan-region');
+    html5QrScanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: 200 },
+      onScanSuccess,
+      () => {} // ignore per-frame "no code found" noise
+    ).then(() => {
+      try{
+        const torch = html5QrScanner.getRunningTrackCameraCapabilities().torchFeature();
+        scanTorchEl.hidden = !(torch && torch.isSupported());
+      }catch(e){
+        scanTorchEl.hidden = true;
+      }
+    }).catch(() => {
+      scanHintEl.textContent = "Couldn't access the camera — check camera permission for this app.";
+    });
+  }
+
+  function stopScan(){
+    if(html5QrScanner){
+      const s = html5QrScanner;
+      html5QrScanner = null;
+      s.stop().then(() => s.clear()).catch(() => {});
+    }
+    scanOverlayEl.classList.add('hidden');
+    scanTorchEl.hidden = true;
+    scanTorchEl.classList.remove('on');
+    torchOn = false;
+  }
+
+  scanTorchEl.addEventListener('click', () => {
+    if(!html5QrScanner) return;
+    try{
+      const torch = html5QrScanner.getRunningTrackCameraCapabilities().torchFeature();
+      torchOn = !torchOn;
+      torch.apply(torchOn).then(() => {
+        scanTorchEl.classList.toggle('on', torchOn);
+      }).catch(() => {});
+    }catch(e){}
+  });
+
+  function onScanSuccess(decodedText){
+    if(decodedText.indexOf(LPN_BLOCK_PREFIX) === 0){
+      // Not a useful code (the pallet label's LPN barcode) — ignore it and
+      // keep the camera running rather than treating it as an item code.
+      scanHintEl.textContent = "That's the pallet LPN barcode — scan the Item barcode instead.";
+      return;
+    }
+
+    stopScan();
+    playScanBeep();
+    if(navigator.vibrate) navigator.vibrate(60);
+
+    if(decodedText.indexOf(LOCATION_QR_PREFIX) === 0){
+      const loc = decodedText.slice(LOCATION_QR_PREFIX.length);
+      searchLocationEl.value = loc;
+      const results = doSearch();
+      if(items.length > 0 && results.length === 0){
+        showScanWarning('No assigned stock to location!');
+      }
+      return;
+    }
+
+    const code = decodedText.indexOf(ITEM_SCAN_PREFIX) === 0
+      ? decodedText.slice(ITEM_SCAN_PREFIX.length)
+      : decodedText;
+    searchEl.value = code;
+    addRecentScan(code);
+    doSearch();
+    const found = items.find(i => i.code.toLowerCase() === code.toLowerCase());
+    if(found && !found.location){
+      showScanWarning('No location assigned to item!');
+    }
+  }
+
+  scanTrigger.addEventListener('click', startScan);
+  scanCloseEl.addEventListener('click', stopScan);
+  scanOverlayEl.addEventListener('click', (e) => {
+    if(e.target === scanOverlayEl) stopScan();
+  });
+
+  // ---- Voice search (code/description field only — spoken location
+  // codes like "CC.0.0.020" don't transcribe reliably) ----
+  // Speech recognition tends to insert a space at letter/digit boundaries
+  // (e.g. "MXA085" comes through as "MXA 085") and never capitalises —
+  // this closes those gaps and uppercases for consistency with how codes
+  // are shown everywhere else in the app.
+  function cleanVoiceText(text){
+    let t = text.trim().toUpperCase();
+    t = t.replace(/([A-Z])\s+(\d)/g, '$1$2').replace(/(\d)\s+([A-Z])/g, '$1$2');
+    return t;
+  }
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let listening = false;
+
+  function startVoiceSearch(){
+    if(!SpeechRec) return;
+    if(listening){
+      recognition && recognition.stop();
+      return;
+    }
+    recognition = new SpeechRec();
+    recognition.lang = 'en-GB';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      listening = true;
+      micTrigger.classList.add('listening');
+    };
+    recognition.onresult = (e) => {
+      searchEl.value = cleanVoiceText(e.results[0][0].transcript);
+      doSearch();
+    };
+    recognition.onerror = () => {};
+    recognition.onend = () => {
+      listening = false;
+      micTrigger.classList.remove('listening');
+    };
+    recognition.start();
+  }
+
+  micTrigger.addEventListener('click', startVoiceSearch);
+
+  searchEl.addEventListener('input', doSearch);
+  searchLocationEl.addEventListener('input', doSearch);
+  loadTrigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    loadMenuEl.classList.toggle('hidden');
+  });
+  document.addEventListener('click', (e) => {
+    if(loadMenuEl.classList.contains('hidden')) return;
+    if(loadMenuEl.contains(e.target) || e.target === loadTrigger) return;
+    loadMenuEl.classList.add('hidden');
+  });
+  loadLocatorItem.addEventListener('click', () => {
+    loadMenuEl.classList.add('hidden');
+    fileInput.click();
+  });
+  loadUsageItem.addEventListener('click', () => {
+    loadMenuEl.classList.add('hidden');
+    usageFileInput.click();
+  });
+
+  usageFileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try{
+        const map = parseUsageSpreadsheet(evt.target.result);
+        const count = Object.keys(map).length;
+        if(count === 0){
+          throw new Error('No rows found — check the column headers match.');
+        }
+        usageData = map;
+        usageLoaded = true;
+        showToast(`Usage data loaded (${count} items)`);
+      }catch(err){
+        showToast("Couldn't read usage file");
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try{
+        const result = parseSpreadsheet(evt.target.result);
+        if(result.items.length === 0){
+          throw new Error('No rows found — check the column headers match.');
+        }
+        const createdDate = result.createdDate || new Date(file.lastModified);
+        const stored = loadStoredLocatorData();
+        const merged = stored ? mergeLocatorItems(stored.items, result.items) : result.items;
+        saveLocatorData(merged, createdDate);
+        const days = daysBetween(createdDate, new Date());
+        const tier = tierForAge(days);
+        statusEl.className = `status status-pill tier-${tier}`;
+        loadItems(merged, `Database Created: ${formatUKDate(createdDate)}`);
+        if(tier === 'red') showScanWarning('Data is over 2 days old, please check if Data is still valid!');
+      }catch(err){
+        statusEl.className = 'status';
+        statusEl.textContent = 'Load failed';
+        resultsEl.innerHTML = `<div class="empty"><strong>Couldn't read that file</strong>${escapeHTML(err.message)}</div>`;
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  // Start from whatever was saved last session, so you don't have to
+  // reselect the file every time you open the app. The age tier is
+  // recalculated live against today's date even if nothing new was loaded.
+  const storedLocator = loadStoredLocatorData();
+  if(storedLocator && storedLocator.items.length > 0){
+    const days = daysBetween(storedLocator.createdDate, new Date());
+    const tier = tierForAge(days);
+    statusEl.className = `status status-pill tier-${tier}`;
+    loadItems(storedLocator.items, `Database Created: ${formatUKDate(storedLocator.createdDate)}`);
+  }else{
+    statusEl.className = 'status';
+    loadItems(rowsToItems(SAMPLE_ROWS), 'demo data<span class="demo-tag">SAMPLE</span>');
+  }
+
+  // Timed to the new splash sequence: door opens + glass sweeps (0-1.6s),
+  // boxes pop in one at a time (2.0s/2.7s/3.4s), "WyApps" slides in at the
+  // same moment as the last crate pop (3.4s).
+  // May be silently blocked by the browser on the very first open or two
+  // (autoplay policy) until it's seen you interact with the app at least
+  // once — the animation itself always plays regardless.
+  setTimeout(() => playPopSound(1), 2000);
+  setTimeout(() => playPopSound(1.15), 2700);
+  setTimeout(() => playPopSound(1.3), 3400);
+  setTimeout(playSplashFlourish, 3400);
+
+  // ---- Warehouse map ----
+  // Layout copied from warehouse-map.html (verified against the site plan).
+  // Bay widths: double = 2 units, single = 1 unit. Keep WM_UNIT in sync with
+  // --wm-u in the CSS.
+  const WM_UNIT = 16;
+
+  function wmRenderRow(id, pattern){
+    const el = document.getElementById('wm-' + id);
+    if(!el) return;
+    el.style.width = (pattern.reduce((a, b) => a + b, 0) * WM_UNIT) + 'px';
+    pattern.forEach(v => {
+      const cell = document.createElement('div');
+      cell.className = 'wm-bay ' + (v === 2 ? 'wm-double' : 'wm-single');
+      cell.style.flex = v + ' ' + v + ' 0';
+      el.appendChild(cell);
+    });
+  }
+
+  function wmRenderColumn(id, segments){
+    const el = document.getElementById('wm-' + id);
+    if(!el) return;
+    el.style.height = (segments.reduce((a, s) => a + s.units, 0) * WM_UNIT) + 'px';
+    segments.forEach(s => {
+      const cell = document.createElement('div');
+      cell.className = 'wm-vbay ' + (s.type === 'gap' ? 'wm-gap' : 'wm-double');
+      cell.style.flex = s.units + ' ' + s.units + ' 0';
+      el.appendChild(cell);
+    });
+  }
+
+  (function buildWarehouseMap(){
+    const MAIN = [2,2,2,2,2,2,2,2,2,2,1];
+    const JK = [1,2,2,2,2,2,2,2,2,2,1];
+    const NROW = [2,2,2,2,2,2,2,2,2,2,2,2,2]; // 13 doubles, no single
+    ['MM','LL','HH','GG','FF','EE','DD','CC','BB'].forEach(l => wmRenderRow('face-' + l, MAIN));
+    wmRenderRow('face-KK', JK);
+    wmRenderRow('face-JJ', JK);
+    wmRenderRow('face-NN', NROW);
+
+    const aaRight = { top:[2,2,2,2], mid:[1,2,2,2,2], bottom:[2,1,2,1,2,1] };
+    const aaLeft = { top:[2,2,2], mid:[2,2,2], bottom:[2,2,2,1] };
+    wmRenderRow('aa-right-top', aaRight.top);
+    wmRenderRow('aa-right-mid-a', aaRight.mid);
+    wmRenderRow('aa-right-mid-b', aaRight.mid);
+    wmRenderRow('aa-right-bottom', aaRight.bottom);
+    wmRenderRow('aa-left-top', aaLeft.top);
+    wmRenderRow('aa-left-mid-a', aaLeft.mid);
+    wmRenderRow('aa-left-mid-b', aaLeft.mid);
+    wmRenderRow('aa-left-bottom', aaLeft.bottom);
+
+    wmRenderRow('face-Z-a', [2,2,2,2]);
+    wmRenderRow('face-Z-b', [2,2,2,2]);
+    wmRenderRow('face-Y1', [2,2,2,2]);
+
+    wmRenderColumn('x-rack', [
+      {type:'gap', units:2},
+      {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2},
+      {type:'gap', units:2},
+      {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}
+    ]);
+  })();
+
+  // Location zone (the bit before the first dot, e.g. "CC" in CC.0.0.020)
+  // -> which parts of the map light up. Zones are lit as a whole for now —
+  // the bay numbering inside a zone isn't mapped yet. Y has two places on
+  // the plan (the double-sided Y/Z row and the standalone Y row), so both
+  // light up for Y.
+  const WM_AA = ['aa-left-top','aa-left-mid-a','aa-left-mid-b','aa-left-bottom',
+                 'aa-right-top','aa-right-mid-a','aa-right-mid-b','aa-right-bottom'];
+  const WM_ZONE_TARGETS = {
+    NN:['face-NN'], MM:['face-MM'], LL:['face-LL'], KK:['face-KK'], JJ:['face-JJ'],
+    HH:['face-HH'], GG:['face-GG'], FF:['face-FF'], EE:['face-EE'], DD:['face-DD'],
+    CC:['face-CC'], BB:['face-BB'], AA:WM_AA,
+    ZZ:['face-Z-a'], Z:['face-Z-a'],
+    YY:['face-Z-b','face-Y1'], Y:['face-Z-b','face-Y1'],
+    XX:['x-rack'], X:['x-rack']
+  };
+
+  const mapPanelEl = document.getElementById('map-panel');
+  const mapFitEl = document.getElementById('map-fit');
+  const mapInnerEl = document.getElementById('map-inner');
+  const mapSummaryEl = document.getElementById('map-summary');
+  const listMapEl = document.getElementById('list-map');
+  const listFlipEl = document.getElementById('list-flip');
+
+  function updateMapHighlights(){
+    const counts = {};
+    pickList.forEach(i => {
+      if(!i.location) return;
+      const z = String(i.location).split('.')[0].trim().toUpperCase();
+      if(z) counts[z] = (counts[z] || 0) + 1;
+    });
+    mapInnerEl.querySelectorAll('.wm-hl').forEach(el => el.classList.remove('wm-hl'));
+    let anyLit = false;
+    const unmapped = [];
+    Object.keys(counts).forEach(z => {
+      const targets = WM_ZONE_TARGETS[z];
+      if(!targets){ unmapped.push(z); return; }
+      targets.forEach(id => {
+        const el = document.getElementById('wm-' + id);
+        if(el){ el.classList.add('wm-hl'); anyLit = true; }
+      });
+    });
+    mapInnerEl.classList.toggle('wm-has-hl', anyLit);
+
+    const zones = Object.keys(counts).sort();
+    if(zones.length === 0){
+      mapSummaryEl.textContent = 'Add items to the pick list to light up their zones.';
+    }else{
+      let s = 'On your list: ' + zones.filter(z => !unmapped.includes(z))
+        .map(z => `<b>${escapeHTML(z)}</b> &times;${counts[z]}`).join(' &middot; ');
+      if(unmapped.length){
+        s += (zones.length > unmapped.length ? ' &middot; ' : '') +
+          'not on map: ' + unmapped.map(z => escapeHTML(z)).join(', ');
+      }
+      mapSummaryEl.innerHTML = s;
+    }
+  }
+
+  // The map is drawn at full size, then scaled down to the panel's width.
+  function fitMap(){
+    mapInnerEl.style.transform = 'none';
+    const natW = mapInnerEl.offsetWidth;
+    const natH = mapInnerEl.offsetHeight;
+    const avail = mapFitEl.clientWidth;
+    if(!natW || !avail) return;
+    const scale = Math.min(1, avail / natW);
+    mapInnerEl.style.transform = `scale(${scale})`;
+    mapFitEl.style.height = Math.ceil(natH * scale) + 'px';
+  }
+
+  listMapEl.addEventListener('click', () => {
+    mapOpen = !mapOpen;
+    mapPanelEl.classList.toggle('hidden', !mapOpen);
+    listMapEl.classList.toggle('on', mapOpen);
+    if(mapOpen){
+      updateMapHighlights();
+      fitMap();
+    }
+  });
+  window.addEventListener('resize', () => { if(mapOpen) fitMap(); });
+
+  listFlipEl.addEventListener('click', () => {
+    pickFlip = !pickFlip;
+    listFlipEl.classList.toggle('on', pickFlip);
+    renderPickList();
+    showToast(pickFlip ? 'Highest number first' : 'Lowest number first');
+  });
+  updateMapHighlights();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>

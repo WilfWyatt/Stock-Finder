@@ -936,6 +936,12 @@
   .wm-bay.wm-double{ background:var(--wm-double); }
   .wm-bay.wm-single{ background:var(--wm-single); }
   .wm-aisle-gap{ height:12px; }
+  .wm-bay.wm-labelled{
+    display:flex; align-items:center; justify-content:center;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:9px; line-height:1; overflow:hidden; white-space:nowrap;
+    color:var(--wm-single-text);
+  }
 
   /* Alignment comes from the shared grid: AA's three bands sit in the same
      grid rows as BB, DD/CC and FF/EE, so they line up by construction. */
@@ -966,21 +972,31 @@
     flex-direction:column;
     align-items:flex-end;
   }
-  .wm-x-col{ grid-column:6; grid-row:2 / 9; }
-  .wm-vertical-rack{ display:flex; flex-direction:column; width:30px; }
+  .wm-x-col{ grid-column:6; grid-row:2 / 9; align-self:stretch; }
+  /* 26 numbered slots down the right wall, spreading from the M row down to
+     the Y row exactly as the plan does */
+  .wm-vertical-rack{
+    display:flex; flex-direction:column; width:30px;
+    height:100%;
+  }
   .wm-vbay{
     border:1px solid var(--border);
     font-size:0;
   }
   .wm-vbay.wm-double{ background:var(--wm-double); }
+  .wm-vbay.wm-single{ background:var(--wm-single); }
   .wm-vbay.wm-gap{ background:transparent; border-color:transparent; }
 
-  /* zones with something on the pick list light up, the rest fade back */
+  /* zones with something on the pick list stay lit, the rest fade back */
   .wm-has-hl .wm-face:not(.wm-hl),
-  .wm-has-hl .wm-vertical-rack:not(.wm-hl){ opacity:0.28; }
-  .wm-face.wm-hl, .wm-vertical-rack.wm-hl{
-    outline:3px solid var(--text);
-    outline-offset:2px;
+  .wm-has-hl .wm-vertical-rack:not(.wm-hl){ opacity:0.25; }
+  .wm-face.wm-hl{ outline:2px solid var(--text-dim); outline-offset:2px; }
+  /* and the bay(s) actually on the list pop out of that row */
+  .wm-face.wm-hl .wm-bay:not(.wm-cell-hl){ opacity:0.45; }
+  .wm-bay.wm-cell-hl, .wm-vbay.wm-cell-hl{
+    box-shadow:0 0 0 2px var(--text), 0 0 10px 1px rgba(255,255,255,0.4);
+    filter:brightness(1.25);
+    position:relative; z-index:2;
   }
 </style>
 </head>
@@ -1129,8 +1145,8 @@
           <div class="wm-axis-row"><span>N (top wall)</span><span>X (right wall) &rarr;</span></div>
           <div class="wm-floor-grid">
 
-    <!-- AA left column: top aligns to BB's row, middle to DD/CC's row, bottom to FF/EE's row -->
-    <div class="wm-aa-left-cell" style="grid-row:7;">
+    <!-- AA: the 25-72 band sits level with E, 169-185 with B; middle bands with D/C -->
+    <div class="wm-aa-left-cell" style="grid-row:5;">
       <div class="wm-mini-label">AA</div>
       <div class="wm-face" id="wm-aa-left-top"></div>
     </div>
@@ -1140,14 +1156,14 @@
       <div class="wm-aisle-gap" style="height:8px;"></div>
       <div class="wm-face" id="wm-aa-left-mid-b"></div>
     </div>
-    <div class="wm-aa-left-cell" style="grid-row:5;">
+    <div class="wm-aa-left-cell" style="grid-row:7;">
       <div class="wm-mini-label">AA</div>
       <div class="wm-face" id="wm-aa-left-bottom"></div>
     </div>
 
     <div class="wm-aa-walkway" style="grid-row:5 / 8;" title="Entrance walkway"></div>
 
-    <div class="wm-aa-right-cell" style="grid-row:7;">
+    <div class="wm-aa-right-cell" style="grid-row:5;">
       <div class="wm-mini-label">AA</div>
       <div class="wm-face" id="wm-aa-right-top"></div>
     </div>
@@ -1157,9 +1173,19 @@
       <div class="wm-aisle-gap" style="height:8px;"></div>
       <div class="wm-face" id="wm-aa-right-mid-b"></div>
     </div>
-    <div class="wm-aa-right-cell" style="grid-row:5;">
+    <div class="wm-aa-right-cell" style="grid-row:7;">
       <div class="wm-mini-label">AA</div>
       <div class="wm-face" id="wm-aa-right-bottom"></div>
+    </div>
+
+    <!-- Bulk push-back bays: S and R side by side, P facing them -->
+    <div class="wm-aa-right-cell" style="grid-row:8 / 10;">
+      <div class="wm-mini-label">S &middot; R &middot; P</div>
+      <div class="wm-face" id="wm-face-S"></div>
+      <div class="wm-aisle-gap" style="height:6px;"></div>
+      <div class="wm-face" id="wm-face-R"></div>
+      <div class="wm-aisle-gap" style="height:6px;"></div>
+      <div class="wm-face" id="wm-face-P"></div>
     </div>
 
     <div class="wm-main-walkway" title="Main warehouse walkway"></div>
@@ -2249,82 +2275,186 @@
   setTimeout(playSplashFlourish, 3400);
 
   // ---- Warehouse map ----
-  // Layout copied from warehouse-map.html (verified against the site plan).
-  // Bay widths: double = 2 units, single = 1 unit. Keep WM_UNIT in sync with
-  // --wm-u in the CSS.
+  // Layout copied from the site plan (Map_Cus sheet, verified against the
+  // warehouse). Every cell also carries the bay numbers it covers, so a
+  // locator can light up its own bay rather than a whole row.
+  //
+  // A double bay is labelled with the numbers at each end of its run and
+  // covers everything in between (M26-M30 covers 26..30). A single bay holds
+  // one number. Some rows run 1->53 and some 53->1 (patching order) — ranges
+  // are sorted low->high here, so direction doesn't matter.
+  // Keep WM_UNIT in sync with --wm-u in the CSS.
   const WM_UNIT = 16;
 
-  function wmRenderRow(id, pattern){
+  // unit 2 = double bay (blue), unit 1 = single bay (orange)
+  function dbl(zone, a, b){ return { zone: zone, from: Math.min(a, b), to: Math.max(a, b), unit: 2 }; }
+  function sgl(zone, a, b){ return { zone: zone, from: Math.min(a, b), to: Math.max(a, b), unit: 1 }; }
+
+  // 1-53 rows: ten double bays, then the narrow 51-53 bay (M, L, H, F, D)
+  function wmRowUp(zone){
+    const out = [];
+    for(let n = 1; n <= 46; n += 5) out.push(dbl(zone, n, n + 4));
+    out.push(sgl(zone, 51, 53));
+    return out;
+  }
+
+  // 53-1 rows: ten double bays starting at 49, then the narrow 1-3 bay (G, E)
+  function wmRowDown(zone){
+    const out = [];
+    for(let n = 49; n >= 4; n -= 5) out.push(dbl(zone, n, n + 4));
+    out.push(sgl(zone, 1, 3));
+    return out;
+  }
+
+  // K-J pair: both start and end with a 3-number bay, 9 doubles between
+  function wmRowK(){
+    const out = [sgl('K', 1, 3)];
+    for(let n = 4; n <= 44; n += 5) out.push(dbl('K', n, n + 4));
+    out.push(sgl('K', 49, 51));
+    return out;
+  }
+  function wmRowJ(){
+    const out = [sgl('J', 49, 51)];
+    for(let n = 48; n >= 8; n -= 5) out.push(dbl('J', n, n - 4));
+    out.push(sgl('J', 1, 3));
+    return out;
+  }
+
+  // N: 26 bays numbered straight through, paired into 13 doubles
+  function wmRowN(){
+    const out = [];
+    for(let n = 1; n <= 25; n += 2) out.push(dbl('N', n, n + 1));
+    return out;
+  }
+
+  // B and C number one bay at a time, so each double covers two neighbours
+  function wmRowSeqUp(zone){
+    const out = [];
+    for(let n = 1; n <= 19; n += 2) out.push(dbl(zone, n, n + 1));
+    out.push(sgl(zone, 21, 21));
+    return out;
+  }
+  function wmRowSeqDown(zone){
+    const out = [];
+    for(let n = 21; n >= 3; n -= 2) out.push(dbl(zone, n, n - 1));
+    out.push(sgl(zone, 1, 1));
+    return out;
+  }
+
+  // Every bay cell on the map, so a locator can find its own cell
+  const wmCells = [];
+
+  function wmRenderFace(id, cells){
     const el = document.getElementById('wm-' + id);
     if(!el) return;
-    el.style.width = (pattern.reduce((a, b) => a + b, 0) * WM_UNIT) + 'px';
-    pattern.forEach(v => {
+    el.innerHTML = '';
+    el.style.width = (cells.reduce((a, c) => a + c.unit, 0) * WM_UNIT) + 'px';
+    cells.forEach(c => {
       const cell = document.createElement('div');
-      cell.className = 'wm-bay ' + (v === 2 ? 'wm-double' : 'wm-single');
-      cell.style.flex = v + ' ' + v + ' 0';
+      cell.className = 'wm-bay ' + (c.unit === 2 ? 'wm-double' : 'wm-single');
+      cell.style.flex = c.unit + ' ' + c.unit + ' 0';
+      if(c.label){
+        cell.classList.add('wm-labelled');
+        cell.textContent = c.label;
+        if(c.title) cell.title = c.title;
+      }
       el.appendChild(cell);
+      c.el = cell;
+      wmCells.push(c);
     });
   }
 
-  function wmRenderColumn(id, segments){
-    const el = document.getElementById('wm-' + id);
+  // X runs down the right-hand wall. Its numbering skips bays that aren't
+  // there (11, 15, 16, 18-20, 22, 23) — exactly as the plan shows — so those
+  // slots are drawn as gaps.
+  const WM_X_BAYS = [1,2,3,4,5,6,7,8,9,10,12,13,14,17,21,24,25,26];
+
+  function wmRenderXRack(){
+    const el = document.getElementById('wm-x-rack');
     if(!el) return;
-    el.style.height = (segments.reduce((a, s) => a + s.units, 0) * WM_UNIT) + 'px';
-    segments.forEach(s => {
+    for(let n = 1; n <= 26; n++){
       const cell = document.createElement('div');
-      cell.className = 'wm-vbay ' + (s.type === 'gap' ? 'wm-gap' : 'wm-double');
-      cell.style.flex = s.units + ' ' + s.units + ' 0';
+      const present = WM_X_BAYS.indexOf(n) !== -1;
+      cell.className = 'wm-vbay ' + (present ? 'wm-single' : 'wm-gap');
+      cell.style.flex = '1 1 0';
       el.appendChild(cell);
-    });
+      if(present){
+        const c = sgl('X', n, n);
+        c.el = cell;
+        wmCells.push(c);
+      }
+    }
   }
 
   (function buildWarehouseMap(){
-    const MAIN = [2,2,2,2,2,2,2,2,2,2,1];
-    const JK = [1,2,2,2,2,2,2,2,2,2,1];
-    const NROW = [2,2,2,2,2,2,2,2,2,2,2,2,2]; // 13 doubles, no single
-    ['MM','LL','HH','GG','FF','EE','DD','CC','BB'].forEach(l => wmRenderRow('face-' + l, MAIN));
-    wmRenderRow('face-KK', JK);
-    wmRenderRow('face-JJ', JK);
-    wmRenderRow('face-NN', NROW);
+    wmRenderFace('face-NN', wmRowN());
 
-    const aaRight = { top:[2,2,2,2], mid:[1,2,2,2,2], bottom:[2,1,2,1,2,1] };
-    const aaLeft = { top:[2,2,2], mid:[2,2,2], bottom:[2,2,2,1] };
-    wmRenderRow('aa-right-top', aaRight.top);
-    wmRenderRow('aa-right-mid-a', aaRight.mid);
-    wmRenderRow('aa-right-mid-b', aaRight.mid);
-    wmRenderRow('aa-right-bottom', aaRight.bottom);
-    wmRenderRow('aa-left-top', aaLeft.top);
-    wmRenderRow('aa-left-mid-a', aaLeft.mid);
-    wmRenderRow('aa-left-mid-b', aaLeft.mid);
-    wmRenderRow('aa-left-bottom', aaLeft.bottom);
+    wmRenderFace('face-MM', wmRowUp('M'));
+    wmRenderFace('face-LL', wmRowUp('L'));
+    wmRenderFace('face-KK', wmRowK());
+    wmRenderFace('face-JJ', wmRowJ());
+    wmRenderFace('face-HH', wmRowUp('H'));
+    wmRenderFace('face-GG', wmRowDown('G'));
+    wmRenderFace('face-FF', wmRowUp('F'));
+    wmRenderFace('face-EE', wmRowDown('E'));
+    wmRenderFace('face-DD', wmRowUp('D'));
+    wmRenderFace('face-CC', wmRowSeqDown('C'));
+    wmRenderFace('face-BB', wmRowSeqUp('B'));
 
-    wmRenderRow('face-Z-a', [2,2,2,2]);
-    wmRenderRow('face-Z-b', [2,2,2,2]);
-    wmRenderRow('face-Y1', [2,2,2,2]);
-
-    wmRenderColumn('x-rack', [
-      {type:'gap', units:2},
-      {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2},
-      {type:'gap', units:2},
-      {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}, {type:'double', units:2}
+    // AA — three bands either side of the entrance walkway
+    wmRenderFace('aa-left-top',   [dbl('A', 25, 40), dbl('A', 41, 56), dbl('A', 57, 72)]);
+    wmRenderFace('aa-left-mid-a', [dbl('A', 73, 88), dbl('A', 89, 104), dbl('A', 105, 120)]);
+    wmRenderFace('aa-left-mid-b', [dbl('A', 121, 136), dbl('A', 137, 152), dbl('A', 153, 168)]);
+    wmRenderFace('aa-left-bottom', [
+      { zone: 'CTMU', from: null, to: null, unit: 3, label: 'CTMU', title: 'CTMU-Hub' },
+      dbl('A', 179, 185), dbl('A', 172, 178), sgl('A', 169, 171)
     ]);
+
+    wmRenderFace('aa-right-top',   [dbl('A', 270, 274), dbl('A', 275, 279), dbl('A', 280, 284), dbl('A', 285, 289)]);
+    wmRenderFace('aa-right-mid-a', [sgl('A', 267, 269), dbl('A', 262, 266), dbl('A', 258, 261), dbl('A', 252, 256), dbl('A', 247, 251)]);
+    wmRenderFace('aa-right-mid-b', [sgl('A', 224, 226), dbl('A', 227, 231), dbl('A', 232, 236), dbl('A', 237, 241), dbl('A', 242, 246)]);
+    wmRenderFace('aa-right-bottom', [dbl('A', 219, 223), sgl('A', 216, 218), dbl('A', 211, 215), sgl('A', 208, 210), dbl('A', 203, 207), sgl('A', 200, 202)]);
+
+    // Z faces B; the two runs behind it are both Y
+    wmRenderFace('face-Z-a', [dbl('Z', 7, 8), dbl('Z', 5, 6), dbl('Z', 3, 4), dbl('Z', 1, 2)]);
+    wmRenderFace('face-Z-b', [dbl('Y', 8, 12), dbl('Y', 5, 6), dbl('Y', 3, 4), dbl('Y', 1, 2)]);
+    wmRenderFace('face-Y1',  [dbl('Y', 18, 23), dbl('Y', 24, 27), dbl('Y', 31, 35), dbl('Y', 37, 38)]);
+
+    // S and R are bulk push-back bays with P facing them
+    wmRenderFace('face-S', [1, 2, 3, 4, 5, 6].map(n => sgl('S', n, n)));
+    wmRenderFace('face-R', [1, 2, 3, 4, 5, 6].map(n => sgl('R', n, n)));
+    wmRenderFace('face-P', [9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => sgl('P', n, n)));
+
+    wmRenderXRack();
   })();
 
-  // Location zone (the bit before the first dot, e.g. "CC" in CC.0.0.020)
-  // -> which parts of the map light up. Zones are lit as a whole for now —
-  // the bay numbering inside a zone isn't mapped yet. Y has two places on
-  // the plan (the double-sided Y/Z row and the standalone Y row), so both
-  // light up for Y.
-  const WM_AA = ['aa-left-top','aa-left-mid-a','aa-left-mid-b','aa-left-bottom',
-                 'aa-right-top','aa-right-mid-a','aa-right-mid-b','aa-right-bottom'];
-  const WM_ZONE_TARGETS = {
-    NN:['face-NN'], MM:['face-MM'], LL:['face-LL'], KK:['face-KK'], JJ:['face-JJ'],
-    HH:['face-HH'], GG:['face-GG'], FF:['face-FF'], EE:['face-EE'], DD:['face-DD'],
-    CC:['face-CC'], BB:['face-BB'], AA:WM_AA,
-    ZZ:['face-Z-a'], Z:['face-Z-a'],
-    YY:['face-Z-b','face-Y1'], Y:['face-Z-b','face-Y1'],
-    XX:['x-rack'], X:['x-rack']
-  };
+  // Locators look like "CC.0.0.020" — zone first, bay number last. Bulk
+  // areas are sometimes just "S3" or "CTMU-HUB".
+  function parseLocator(loc){
+    const txt = String(loc || '').trim();
+    if(!txt) return null;
+    const parts = txt.split('.').map(p => p.trim()).filter(Boolean);
+    if(parts.length > 1){
+      const digits = parts[parts.length - 1].replace(/\D/g, '');
+      return { zone: parts[0].toUpperCase(), bay: digits ? parseInt(digits, 10) : null };
+    }
+    const m = txt.toUpperCase().match(/^([A-Z]+)[\s_-]*(\d+)?$/);
+    if(!m) return { zone: txt.toUpperCase(), bay: null };
+    return { zone: m[1], bay: m[2] ? parseInt(m[2], 10) : null };
+  }
+
+  // Main rows are labelled with double letters (CC, BB, AA...) but their
+  // cells are keyed on the single letter. Z/Y/X turn up both ways.
+  function wmZoneOf(zone){
+    const key = String(zone || '').toUpperCase();
+    if(key.indexOf('CTMU') === 0 || key === 'HUB') return 'CTMU';
+    if(key.length === 2 && key[0] === key[1]) return key[0];
+    return key;
+  }
+
+  function wmPadBay(n){ return String(n).padStart(3, '0'); }
+
+  // (bay lookup now lives in wmCells — see updateMapHighlights)
 
   const mapPanelEl = document.getElementById('map-panel');
   const mapFitEl = document.getElementById('map-fit');
@@ -2334,37 +2464,81 @@
   const listFlipEl = document.getElementById('list-flip');
 
   function updateMapHighlights(){
-    const counts = {};
+    // zone -> { label, bays:Set, count }
+    const zones = {};
     pickList.forEach(i => {
-      if(!i.location) return;
-      const z = String(i.location).split('.')[0].trim().toUpperCase();
-      if(z) counts[z] = (counts[z] || 0) + 1;
+      const loc = parseLocator(i.location);
+      if(!loc) return;
+      const key = wmZoneOf(loc.zone);
+      if(!zones[key]) zones[key] = { label: loc.zone, bays: new Set(), count: 0 };
+      zones[key].count++;
+      if(loc.bay !== null) zones[key].bays.add(loc.bay);
     });
+
+    mapInnerEl.querySelectorAll('.wm-cell-hl').forEach(el => el.classList.remove('wm-cell-hl'));
     mapInnerEl.querySelectorAll('.wm-hl').forEach(el => el.classList.remove('wm-hl'));
     let anyLit = false;
     const unmapped = [];
-    Object.keys(counts).forEach(z => {
-      const targets = WM_ZONE_TARGETS[z];
-      if(!targets){ unmapped.push(z); return; }
-      targets.forEach(id => {
-        const el = document.getElementById('wm-' + id);
-        if(el){ el.classList.add('wm-hl'); anyLit = true; }
+    const unmatchedBays = [];
+
+    Object.keys(zones).forEach(key => {
+      const info = zones[key];
+      const cells = wmCells.filter(c => c.zone === key);
+      if(cells.length === 0){ unmapped.push(info); return; }
+
+      // No bay on the locator (e.g. "BB") lights the whole row.
+      // Otherwise only the bay's own cell — and the face holding it — lights.
+      const lit = [];
+      if(info.bays.size === 0){
+        lit.push.apply(lit, cells);
+      }else{
+        Array.from(info.bays).sort((a, b) => a - b).forEach(n => {
+          const hit = cells.filter(c => c.from !== null && n >= c.from && n <= c.to);
+          if(hit.length === 0){
+            unmatchedBays.push(info.label + ' ' + wmPadBay(n));
+            return;
+          }
+          hit.forEach(c => { if(lit.indexOf(c) === -1) lit.push(c); });
+        });
+      }
+      lit.forEach(c => {
+        c.el.classList.add('wm-cell-hl');
+        if(c.el.parentElement && c.el.parentElement.id !== 'wm-x-rack'){
+          c.el.parentElement.classList.add('wm-hl');
+        }
       });
+      // X has no face of its own — keep the rack itself from fading out
+      if(key === 'X' && lit.length){
+        const rack = document.getElementById('wm-x-rack');
+        if(rack) rack.classList.add('wm-hl');
+      }
+      anyLit = true;
     });
     mapInnerEl.classList.toggle('wm-has-hl', anyLit);
 
-    const zones = Object.keys(counts).sort();
-    if(zones.length === 0){
-      mapSummaryEl.textContent = 'Add items to the pick list to light up their zones.';
-    }else{
-      let s = 'On your list: ' + zones.filter(z => !unmapped.includes(z))
-        .map(z => `<b>${escapeHTML(z)}</b> &times;${counts[z]}`).join(' &middot; ');
-      if(unmapped.length){
-        s += (zones.length > unmapped.length ? ' &middot; ' : '') +
-          'not on map: ' + unmapped.map(z => escapeHTML(z)).join(', ');
-      }
-      mapSummaryEl.innerHTML = s;
+    const keys = Object.keys(zones).sort();
+    if(keys.length === 0){
+      mapSummaryEl.textContent = 'Add items to the pick list to light up their bays.';
+      return;
     }
+    const bits = [];
+    keys.forEach(k => {
+      const info = zones[k];
+      if(unmapped.indexOf(info) !== -1) return;
+      let s = '<b>' + escapeHTML(info.label) + '</b>';
+      const bays = Array.from(info.bays).sort((a, b) => a - b).map(wmPadBay);
+      if(bays.length) s += ' ' + bays.join(', ');
+      if(info.count > 1) s += ' &times;' + info.count;
+      bits.push(s);
+    });
+    let s = bits.length ? 'On your list: ' + bits.join(' &middot; ') : '';
+    if(unmapped.length){
+      s += (s ? ' &middot; ' : '') + 'not on map: ' + unmapped.map(u => escapeHTML(u.label)).join(', ');
+    }
+    if(unmatchedBays.length){
+      s += (s ? ' &middot; ' : '') + 'no such bay: ' + unmatchedBays.map(b => escapeHTML(b)).join(', ');
+    }
+    mapSummaryEl.innerHTML = s;
   }
 
   // The map is drawn at full size, then scaled down to the panel's width.

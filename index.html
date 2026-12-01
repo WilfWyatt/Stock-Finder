@@ -1770,6 +1770,7 @@
   function loadItems(list, label){
     items = list;
     statusEl.innerHTML = label;
+    syncPickListToItems();
     doSearch();
   }
 
@@ -1924,7 +1925,24 @@
     }
     if(codes.length === 0) return;
     pickList = codes.map(code => items.find(i => i.code === code)).filter(Boolean);
+    // Write back only what actually matched, so codes for items that aren't in
+    // this file don't sit in storage waiting to reappear with an older file.
+    savePickList();
     updateFab();
+  }
+
+  // The list keeps its item codes but holds the item objects, so a newly loaded
+  // file would otherwise leave every row showing the previous file's locators
+  // and the map lighting the previous file's bays. Re-match by code against the
+  // current data and drop the codes that are gone.
+  function syncPickListToItems(){
+    if(pickList.length === 0) return;
+    const before = pickList.length;
+    pickList = pickList.map(p => items.find(i => i.code === p.code)).filter(Boolean);
+    savePickList();
+    if(pickList.length !== before) updateFab();
+    if(!listOverlayEl.classList.contains('hidden')) renderPickList();
+    else if(mapOpen) updateMapHighlights();
   }
 
   // High-priority (low stock cover) items bubble to the top of the list;
@@ -2034,9 +2052,13 @@
     const row = btn.closest('.list-row');
     const code = btn.dataset.code;
 
+    // Drop the tick from the list and save it now: the row stays on screen for
+    // its exit animation, but the pick is recorded even if the app is closed
+    // before that 700ms is up.
+    pickList = pickList.filter(p => p.code !== code);
+    savePickList();
+
     const finish = () => {
-      pickList = pickList.filter(p => p.code !== code);
-      savePickList();
       renderPickList();
       updateFab();
       if(pickList.length === 0){

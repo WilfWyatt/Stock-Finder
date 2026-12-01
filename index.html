@@ -903,12 +903,25 @@
   }
   .wm-summary b{ color:var(--text); }
   .wm-fit{ width:100%; overflow:hidden; position:relative; }
+  .wm-head{ display:flex; align-items:flex-start; gap:10px; }
+  .wm-head .wm-summary{ flex:1 1 auto; }
+  .wm-zoom-btn{
+    flex-shrink:0;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10px; line-height:1; padding:5px 8px;
+    border:1px solid var(--icon-border); border-radius:999px;
+    background:var(--panel); color:var(--text-dim); cursor:pointer;
+  }
+  .wm-zoom-btn[aria-pressed="true"]{ color:var(--text); border-color:var(--text-dim); }
+  .wm-zoom-btn[hidden]{ display:none; }
   .wm-inner{
     --wm-u:16px; /* keep in sync with WM_UNIT in the script */
     --wm-double:#4FD6C0;
     --wm-double-text:#0B1512;
     --wm-single:#F2A93B;
     --wm-single-text:#3A2600;
+    --wm-bulk:#A78BFA;       /* bulk push-back bays (S, R, P) */
+    --wm-num-text:#10161A;   /* bay numbers, shown only when zoomed */
     width:max-content;
     transform-origin:0 0;
     border:1px solid var(--border);
@@ -935,17 +948,30 @@
   }
   .wm-bay.wm-double{ background:var(--wm-double); }
   .wm-bay.wm-single{ background:var(--wm-single); }
-  /* Bulk push-back bays (S, R, P) are shaded blue like the double bays, so
-     a run of them reads as one bulk block instead of separate single bays. */
+  /* Bulk push-back bays (S, R, P) get their own violet, so they read as one
+     bulk block without being mistaken for the blue double bays. */
   #wm-face-S .wm-bay.wm-single,
   #wm-face-R .wm-bay.wm-single,
-  #wm-face-P .wm-bay.wm-single{ background:var(--wm-double); }
+  #wm-face-P .wm-bay.wm-single{ background:var(--wm-bulk); }
   .wm-aisle-gap{ height:12px; }
   .wm-bay.wm-labelled{
     display:flex; align-items:center; justify-content:center;
     font-family:'IBM Plex Mono', monospace;
     font-size:9px; line-height:1; overflow:hidden; white-space:nowrap;
     color:var(--wm-single-text);
+  }
+  /* Every bay carries its numbers in the DOM but keeps them invisible at the
+     fitted scale — they appear once the map is zoomed in, where there's room
+     to read them. min-width:0 stops a long range ("275-279") from widening
+     its cell and knocking the row out of alignment. */
+  .wm-bay.wm-ranged, .wm-vbay.wm-ranged{
+    display:flex; align-items:center; justify-content:center;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:0; line-height:1; letter-spacing:-0.2px;
+    overflow:hidden; white-space:nowrap; min-width:0;
+  }
+  .wm-zoomed .wm-bay.wm-ranged, .wm-zoomed .wm-vbay.wm-ranged{
+    font-size:7px; color:var(--wm-num-text);
   }
 
   /* Alignment comes from the shared grid: AA's three bands sit in the same
@@ -1002,6 +1028,11 @@
     box-shadow:0 0 0 2px var(--text), 0 0 10px 1px rgba(255,255,255,0.4);
     filter:brightness(1.25);
     position:relative; z-index:2;
+  }
+  /* Zoomed in, an outward ring would sit on the neighbouring bay's numbers,
+     so the highlight moves inside the cell instead. */
+  .wm-zoomed .wm-bay.wm-cell-hl, .wm-zoomed .wm-vbay.wm-cell-hl{
+    box-shadow:inset 0 0 0 2px var(--text), 0 0 12px 1px rgba(255,255,255,0.35);
   }
 </style>
 </head>
@@ -1144,7 +1175,11 @@
       </div>
     </div>
     <div class="wm-panel hidden" id="map-panel">
-      <div class="wm-summary" id="map-summary"></div>
+      <div class="wm-head">
+        <div class="wm-summary" id="map-summary"></div>
+        <button class="wm-zoom-btn" id="map-zoom" aria-pressed="false" hidden
+                title="Switch between zooming to the next bay and the whole map">Zoom to bay</button>
+      </div>
       <div class="wm-fit" id="map-fit">
         <div class="wm-inner" id="map-inner">
           <div class="wm-axis-row"><span>N (top wall)</span><span>X (right wall) &rarr;</span></div>
@@ -1852,6 +1887,7 @@
       return;
     }
     pickList.push(item);
+    savePickList();
     updateFab();
     showToast('Added to list');
   }
@@ -1862,6 +1898,48 @@
     listCountEl.textContent = pickList.length;
   }
 
+  // ---- Persistent pick list ----
+  // Only the item codes are stored: the stock data stays the source of truth
+  // for descriptions and locators, so a reload (or the phone closing the tab
+  // mid-run) comes back with the same list instead of an empty one.
+  const PICK_STORAGE_KEY = 'stockfinder_pick_v1';
+
+  function savePickList(){
+    try{
+      localStorage.setItem(PICK_STORAGE_KEY, JSON.stringify(pickList.map(p => p.code)));
+    }catch(e){
+      // Storage full/unavailable — the session keeps working, it just won't
+      // be remembered next time.
+    }
+  }
+
+  function restorePickList(){
+    let codes = [];
+    try{
+      const raw = localStorage.getItem(PICK_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if(Array.isArray(parsed)) codes = parsed.filter(c => typeof c === 'string');
+    }catch(e){
+      codes = [];
+    }
+    if(codes.length === 0) return;
+    pickList = codes.map(code => items.find(i => i.code === code)).filter(Boolean);
+    updateFab();
+  }
+
+  // High-priority (low stock cover) items bubble to the top of the list;
+  // within each group (priority / normal), still sorted by location zone.
+  // The map's auto-zoom uses this same order, so it always aims at whatever
+  // is sitting at the top of the list.
+  function pickListSorted(){
+    return [...pickList].sort((a, b) => {
+      const aP = isHighPriority(a.code) ? 0 : 1;
+      const bP = isHighPriority(b.code) ? 0 : 1;
+      if(aP !== bP) return aP - bP;
+      return compareLocations(a.location, b.location, pickFlip);
+    });
+  }
+
   function renderPickList(){
     listCountEl.textContent = pickList.length;
     updateMapHighlights();
@@ -1869,14 +1947,7 @@
       listItemsEl.innerHTML = `<div class="list-empty">Nothing on the list yet — tap the + next to an item to add it.</div>`;
       return;
     }
-    // High-priority (low stock cover) items bubble to the top of the list;
-    // within each group (priority / normal), still sorted by location zone.
-    const sorted = [...pickList].sort((a, b) => {
-      const aP = isHighPriority(a.code) ? 0 : 1;
-      const bP = isHighPriority(b.code) ? 0 : 1;
-      if(aP !== bP) return aP - bP;
-      return compareLocations(a.location, b.location, pickFlip);
-    });
+    const sorted = pickListSorted();
     listItemsEl.innerHTML = sorted.map(i => `
       <div class="list-row">
         <div class="row-main">
@@ -1965,6 +2036,7 @@
 
     const finish = () => {
       pickList = pickList.filter(p => p.code !== code);
+      savePickList();
       renderPickList();
       updateFab();
       if(pickList.length === 0){
@@ -1988,6 +2060,7 @@
   listClearEl.addEventListener('click', () => {
     if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
     pickList = [];
+    savePickList();
     renderPickList();
     updateFab();
     hideListPanel();
@@ -1998,7 +2071,7 @@
     listOpenedAt = Date.now();
     renderPickList();
     listOverlayEl.classList.remove('hidden');
-    if(mapOpen) fitMap();
+    if(mapOpen) applyMapView();
   }
   function hideListPanel(){
     listOverlayEl.classList.add('hidden');
@@ -2270,6 +2343,10 @@
     loadItems(rowsToItems(SAMPLE_ROWS), 'demo data<span class="demo-tag">SAMPLE</span>');
   }
 
+  // Bring back the pick list from last time once the stock data is loaded,
+  // so the items can be matched by code.
+  restorePickList();
+
   // Timed to the new splash sequence: door opens + glass sweeps (0-1.6s),
   // boxes pop in one at a time (2.0s/2.7s/3.4s), "WyApps" slides in at the
   // same moment as the last crate pop (3.4s).
@@ -2351,6 +2428,15 @@
   // Every bay cell on the map, so a locator can find its own cell
   const wmCells = [];
 
+  // "26-30" for a double bay, "21" for a single one. Hidden unless zoomed.
+  function wmRangeText(c){
+    if(c.from === null || c.from === undefined) return '';
+    if(c.from === c.to) return String(c.from);
+    // A one-unit bay is only 16px wide, so a full "169-171" would clip even
+    // zoomed in: show the bay's first number and keep the rest in the tooltip.
+    return c.unit === 1 ? String(c.from) : c.from + '\u2013' + c.to;
+  }
+
   function wmRenderFace(id, cells){
     const el = document.getElementById('wm-' + id);
     if(!el) return;
@@ -2364,6 +2450,12 @@
         cell.classList.add('wm-labelled');
         cell.textContent = c.label;
         if(c.title) cell.title = c.title;
+      }else{
+        cell.classList.add('wm-ranged');
+        cell.textContent = wmRangeText(c);
+        if(c.from !== null && c.from !== undefined && c.from !== c.to){
+          cell.title = 'Bays ' + c.from + '\u2013' + c.to;
+        }
       }
       el.appendChild(cell);
       c.el = cell;
@@ -2388,6 +2480,8 @@
       if(present){
         const c = sgl('X', n, n);
         c.el = cell;
+        cell.classList.add('wm-ranged');
+        cell.textContent = String(n);
         wmCells.push(c);
       }
     }
@@ -2526,6 +2620,7 @@
     const keys = Object.keys(zones).sort();
     if(keys.length === 0){
       mapSummaryEl.textContent = 'Add items to the pick list to light up their bays.';
+      if(mapOpen) applyMapView();
       return;
     }
     const bits = [];
@@ -2546,6 +2641,7 @@
       s += (s ? ' &middot; ' : '') + 'no such bay: ' + unmatchedBays.map(b => escapeHTML(b)).join(', ');
     }
     mapSummaryEl.innerHTML = s;
+    if(mapOpen) applyMapView();
   }
 
   // The map is drawn at full size, then scaled down to the panel's width.
@@ -2560,16 +2656,84 @@
     mapFitEl.style.height = Math.ceil(natH * scale) + 'px';
   }
 
+  const mapZoomEl = document.getElementById('map-zoom');
+  let mapFocusZoom = true;          // zoom to the next bay rather than fitting
+  const WM_FOCUS_SCALE = 1.5;       // ~24px per bay, instead of ~9px fitted
+  const WM_FOCUS_VIEWPORT_H = 260;  // height of the zoomed window, in px
+
+  // The item at the top of the list is the next one to go and collect, so
+  // that's the bay the map should be looking at.
+  function mapFocusTarget(){
+    for(const it of pickListSorted()){
+      const loc = parseLocator(it.location);
+      if(!loc) continue;
+      const cells = wmCells.filter(c => c.zone === wmZoneOf(loc.zone));
+      if(cells.length === 0) continue;
+      if(loc.bay === null) return cells[0].el;   // whole row: aim at its head
+      const hit = cells.find(c => c.from !== null && loc.bay >= c.from && loc.bay <= c.to);
+      if(hit) return hit.el;
+    }
+    return null;
+  }
+
+  // Fitted, the map reads as a shape rather than a set of bays, so zoom to the
+  // target and show it through a fixed-height window instead of fitting it all.
+  function focusMapOn(cellEl){
+    mapInnerEl.classList.remove('wm-zoomed');
+    mapInnerEl.style.transform = 'none';
+    const natW = mapInnerEl.offsetWidth;
+    const natH = mapInnerEl.offsetHeight;
+    const vw = mapFitEl.clientWidth;
+    if(!natW || !natH || !vw || !cellEl) return false;
+
+    const s = WM_FOCUS_SCALE;
+    const vh = Math.min(Math.ceil(natH * s), WM_FOCUS_VIEWPORT_H);
+    const innerRect = mapInnerEl.getBoundingClientRect();
+    const cellRect = cellEl.getBoundingClientRect();
+    const cx = cellRect.left - innerRect.left + cellRect.width / 2;
+    const cy = cellRect.top - innerRect.top + cellRect.height / 2;
+
+    mapFitEl.style.height = vh + 'px';
+    const tx = Math.min(0, Math.max(vw - natW * s, vw / 2 - cx * s));
+    const ty = Math.min(0, Math.max(vh - natH * s, vh / 2 - cy * s));
+    mapInnerEl.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+    mapInnerEl.classList.add('wm-zoomed');
+    return true;
+  }
+
+  function applyMapView(){
+    if(!mapOpen){
+      mapZoomEl.hidden = true;
+      return;
+    }
+    const target = mapFocusTarget();
+    mapZoomEl.hidden = !target;
+    const zoomed = !!(mapFocusZoom && target && focusMapOn(target));
+    if(!zoomed){
+      mapInnerEl.classList.remove('wm-zoomed');
+      fitMap();
+    }
+    mapZoomEl.textContent = zoomed ? 'Whole map' : 'Zoom to bay';
+    mapZoomEl.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
+  }
+
+  mapZoomEl.addEventListener('click', () => {
+    mapFocusZoom = !mapFocusZoom;
+    applyMapView();
+  });
+
   listMapEl.addEventListener('click', () => {
     mapOpen = !mapOpen;
     mapPanelEl.classList.toggle('hidden', !mapOpen);
     listMapEl.classList.toggle('on', mapOpen);
     if(mapOpen){
       updateMapHighlights();
-      fitMap();
+      applyMapView();
+    }else{
+      mapZoomEl.hidden = true;
     }
   });
-  window.addEventListener('resize', () => { if(mapOpen) fitMap(); });
+  window.addEventListener('resize', () => { if(mapOpen) applyMapView(); });
 
   listFlipEl.addEventListener('click', () => {
     pickFlip = !pickFlip;

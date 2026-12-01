@@ -713,6 +713,24 @@
   }
   .list-check-btn:disabled{ cursor:default; }
   .list-check-icon{ width:15px; height:15px; }
+  /* The map's zoom control rides on the top pick, so zooming in is a tap on the
+     bay you're about to walk to. Filled red when the map is fitted, outlined
+     once it is zoomed in and the tap would take you back to the whole map. */
+  .row-zoom-btn{
+    flex-shrink:0;
+    width:30px; height:30px;
+    display:flex; align-items:center; justify-content:center;
+    padding:0;
+    border:1px solid #E2584F;
+    border-radius:999px;
+    background:#E2584F;
+    color:#180B0A;
+    cursor:pointer;
+    transition:background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .row-zoom-btn svg{ width:16px; height:16px; }
+  .row-zoom-btn[aria-pressed="true"]{ background:transparent; color:#E2584F; }
+  .row-zoom-btn:active{ background:#B8453E; color:#FFFFFF; border-color:#B8453E; }
 
   .list-empty{
     padding:40px 24px;
@@ -907,22 +925,11 @@
      map's transform are animated together so it reads as one camera move.
      The class is only on while a glide runs; keep the duration in step with
      WM_GLIDE_MS in the script. */
-  .wm-fit.wm-anim{ transition:height 380ms cubic-bezier(.22,.8,.22,1); }
-  .wm-fit.wm-anim .wm-inner{ transition:transform 380ms cubic-bezier(.22,.8,.22,1); }
+  .wm-fit.wm-anim{ transition:height 560ms cubic-bezier(.22,.8,.22,1); }
+  .wm-fit.wm-anim .wm-inner{ transition:transform 560ms cubic-bezier(.22,.8,.22,1); }
   @media (prefers-reduced-motion: reduce){
     .wm-fit.wm-anim, .wm-fit.wm-anim .wm-inner{ transition:none; }
   }
-  .wm-head{ display:flex; align-items:flex-start; gap:10px; }
-  .wm-head .wm-summary{ flex:1 1 auto; }
-  .wm-zoom-btn{
-    flex-shrink:0;
-    font-family:'IBM Plex Mono', monospace;
-    font-size:10px; line-height:1; padding:5px 8px;
-    border:1px solid var(--icon-border); border-radius:999px;
-    background:var(--panel); color:var(--text-dim); cursor:pointer;
-  }
-  .wm-zoom-btn[aria-pressed="true"]{ color:var(--text); border-color:var(--text-dim); }
-  .wm-zoom-btn[hidden]{ display:none; }
   .wm-inner{
     --wm-u:16px; /* keep in sync with WM_UNIT in the script */
     --wm-double:#4FD6C0;
@@ -1184,11 +1191,7 @@
       </div>
     </div>
     <div class="wm-panel hidden" id="map-panel">
-      <div class="wm-head">
-        <div class="wm-summary" id="map-summary"></div>
-        <button class="wm-zoom-btn" id="map-zoom" aria-pressed="false" hidden
-                title="Switch between zooming to the next bay and the whole map">Zoom to bay</button>
-      </div>
+      <div class="wm-summary" id="map-summary"></div>
       <div class="wm-fit" id="map-fit">
         <div class="wm-inner" id="map-inner">
           <div class="wm-axis-row"><span>N (top wall)</span><span>X (right wall) &rarr;</span></div>
@@ -1361,6 +1364,8 @@
   const INFO_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
   const CHECK_ICON_SVG = `<svg class="list-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
   const PRIORITY_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+  const ZOOM_IN_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="20" y1="20" x2="15.5" y2="15.5"/><line x1="10.5" y1="7.5" x2="10.5" y2="13.5"/><line x1="7.5" y1="10.5" x2="13.5" y2="10.5"/></svg>`;
+  const ZOOM_OUT_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="20" y1="20" x2="15.5" y2="15.5"/><line x1="7.5" y1="10.5" x2="13.5" y2="10.5"/></svg>`;
 
   // ---- Usage list: a separate spreadsheet (On-hand + weekly usage),
   // loaded via Load File > Usage and matched onto the main item list by
@@ -1956,8 +1961,8 @@
 
   // High-priority (low stock cover) items bubble to the top of the list;
   // within each group (priority / normal), still sorted by location zone.
-  // The map's auto-zoom uses this same order, so it always aims at whatever
-  // is sitting at the top of the list.
+  // The map's zoom button sits on the top of this order, so it always aims at
+  // whatever is sitting at the top of the list.
   function pickListSorted(){
     return [...pickList].sort((a, b) => {
       const aP = isHighPriority(a.code) ? 0 : 1;
@@ -1975,7 +1980,15 @@
       return;
     }
     const sorted = pickListSorted();
-    listItemsEl.innerHTML = sorted.map(i => `
+    // Only the row the map would aim at carries the zoom button, so there's one
+    // control and it always means "show me the bay for the next pick".
+    const topPick = mapPickTop();
+    listItemsEl.innerHTML = sorted.map(i => {
+      const zoomBtn = (topPick && topPick.item.code === i.code)
+        ? `<button class="row-zoom-btn" data-code="${escapeHTML(i.code)}" aria-pressed="false"
+                   aria-label="Zoom the map to this bay" title="Zoom the map to this bay">${ZOOM_IN_ICON_SVG}</button>`
+        : '';
+      return `
       <div class="list-row">
         <div class="row-main">
           <div class="code-line">
@@ -1986,9 +1999,11 @@
           <div class="name">${escapeHTML(i.name)}</div>
         </div>
         ${i.location ? `<div class="loc-badge">${escapeHTML(i.location)}</div>` : ''}
+        ${zoomBtn}
         <button class="list-check-btn" data-code="${escapeHTML(i.code)}" aria-label="Mark as put away">${CHECK_ICON_SVG}</button>
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
 
   // Confetti bursts up out of the bottom of the pick list panel, then falls.
@@ -2054,6 +2069,10 @@
 
   listItemsEl.addEventListener('click', (e) => {
     if(Date.now() - listOpenedAt < 400) return; // stray tap from opening the panel
+    if(e.target.closest('.row-zoom-btn')){
+      zoomToPickBay();
+      return;
+    }
     const btn = e.target.closest('.list-check-btn');
     if(!btn || btn.disabled) return;
     btn.disabled = true;
@@ -2698,12 +2717,11 @@
     mapFitEl.style.height = Math.ceil(natH * scale) + 'px';
   }
 
-  const mapZoomEl = document.getElementById('map-zoom');
-  let mapFocusZoom = true;          // zoom to the next bay rather than fitting
+  let mapFocusZoom = false;         // the map opens on the whole warehouse
   const WM_FOCUS_SCALE = 1.5;       // ~24px per bay, instead of ~9px fitted
   const WM_FOCUS_VIEWPORT_H = 260;  // height of the zoomed window, in px
-  const WM_GLIDE_MS = 380;          // keep in step with .wm-anim in the CSS
-  const WM_OPEN_HOLD_MS = 260;      // the whole map is shown for this long first
+  const WM_GLIDE_MS = 560;          // keep in step with .wm-anim in the CSS
+  const WM_OPEN_HOLD_MS = 200;      // the whole map is shown for this long first
   let mapGlideFrame = 0;            // a glide's pending animation frame
   let mapOpenTimer = 0;             // the glide still to come after opening
   let mapAnimTimer = 0;
@@ -2713,33 +2731,32 @@
     mapAnimTimer = setTimeout(() => mapFitEl.classList.remove('wm-anim'), WM_GLIDE_MS + 80);
   }
 
-  // Opening the map with picks on the list shows the whole map first, so you can
-  // see where it is about to go, then glides in to the next bay.
+  // The map always opens on the whole warehouse: zooming in is the red button's
+  // job now, so nothing moves until that is tapped.
   function openMapView(){
     clearTimeout(mapOpenTimer);
-    mapFocusZoom = false;                  // start fitted...
+    mapFocusZoom = false;
     applyMapView({animate:false});
-    if(mapZoomEl.hidden) return;           // nothing on the map to look at
-    mapOpenTimer = setTimeout(() => {
-      if(!mapOpen) return;
-      mapFocusZoom = true;                 // ...then glide in to the first pick
-      applyMapView({animate:true});
-    }, WM_OPEN_HOLD_MS);
   }
 
   // The item at the top of the list is the next one to go and collect, so
-  // that's the bay the map should be looking at.
-  function mapFocusTarget(){
+  // that's the bay the map looks at — and the row that carries the zoom button.
+  function mapPickTop(){
     for(const it of pickListSorted()){
       const loc = parseLocator(it.location);
       if(!loc) continue;
       const cells = wmCells.filter(c => c.zone === wmZoneOf(loc.zone));
       if(cells.length === 0) continue;
-      if(loc.bay === null) return cells[0].el;   // whole row: aim at its head
+      if(loc.bay === null) return { item: it, el: cells[0].el };  // whole row: aim at its head
       const hit = cells.find(c => c.from !== null && loc.bay >= c.from && loc.bay <= c.to);
-      if(hit) return hit.el;
+      if(hit) return { item: it, el: hit.el };
     }
     return null;
+  }
+
+  function mapFocusTarget(){
+    const top = mapPickTop();
+    return top ? top.el : null;
   }
 
   // Fitted, the map reads as a shape rather than a set of bays, so zoom to the
@@ -2792,38 +2809,63 @@
     return true;
   }
 
-  function applyMapView(opts){
-    const animate = !(opts && opts.animate === false);
-    if(!mapOpen){
-      mapZoomEl.hidden = true;
-      return;
-    }
-    const target = mapFocusTarget();
-    mapZoomEl.hidden = !target;
-    const zoomed = !!(mapFocusZoom && target && focusMapOn(target, animate));
-    if(!zoomed) fitMap(animate);
-    mapZoomEl.textContent = zoomed ? 'Whole map' : 'Zoom to bay';
-    mapZoomEl.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
+  // The red button on the top pick is the zoom control. It keeps the row and the
+  // map in step: filled in for "zoom in", outlined for "back to the whole map".
+  function syncRowZoomBtn(zoomed){
+    const btn = listItemsEl.querySelector('.row-zoom-btn');
+    if(!btn) return;
+    const label = zoomed ? 'Show the whole map' : 'Zoom the map to this bay';
+    btn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = zoomed ? ZOOM_OUT_ICON_SVG : ZOOM_IN_ICON_SVG;
   }
 
-  // Both directions glide: the toggle just decides which end of the move the
-  // map should end up at.
-  mapZoomEl.addEventListener('click', () => {
-    clearTimeout(mapOpenTimer);          // a tap now beats the delayed opening glide
+  function applyMapView(opts){
+    const animate = !(opts && opts.animate === false);
+    const target = mapFocusTarget();
+    const zoomed = !!(mapOpen && mapFocusZoom && target);
+    syncRowZoomBtn(zoomed);
+    if(!mapOpen) return;
+    if(zoomed && focusMapOn(target, animate)) return;
+    fitMap(animate);
+  }
+
+  // Tapping the red button with the map still closed opens it on the whole map,
+  // shows that for a beat, then glides in — the same journey you get when the
+  // map is already open, rather than a flash of the map changing shape.
+  function zoomToPickBay(){
+    clearTimeout(mapOpenTimer);
+    if(!mapOpen){
+      mapOpen = true;
+      mapPanelEl.classList.remove('hidden');
+      listMapEl.classList.add('on');
+      mapFocusZoom = false;
+      applyMapView({animate:false});     // fitted first, so nothing animates in from a stale transform
+      updateMapHighlights();
+      mapOpenTimer = setTimeout(() => {
+        if(!mapOpen) return;
+        mapFocusZoom = true;
+        applyMapView({animate:true});
+      }, WM_OPEN_HOLD_MS);
+      return;
+    }
+    // Both directions glide: the tap just decides which end of the move to sit at.
     mapFocusZoom = !mapFocusZoom;
     applyMapView({animate:true});
-  });
+  }
 
   listMapEl.addEventListener('click', () => {
+    clearTimeout(mapOpenTimer);          // a tap on Map beats a pending glide
     mapOpen = !mapOpen;
     mapPanelEl.classList.toggle('hidden', !mapOpen);
     listMapEl.classList.toggle('on', mapOpen);
     if(mapOpen){
+      openMapView();                   // fitted first, so nothing animates in from a stale transform
       updateMapHighlights();
-      openMapView();
     }else{
-      clearTimeout(mapOpenTimer);
-      mapZoomEl.hidden = true;
+      mapFocusZoom = false;                // next open starts on the whole map
+      applyMapView({animate:false});
     }
   });
   window.addEventListener('resize', () => { if(mapOpen) applyMapView({animate:false}); });

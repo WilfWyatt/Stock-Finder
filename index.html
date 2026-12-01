@@ -2424,7 +2424,8 @@
   function dbl(zone, a, b){ return { zone: zone, from: Math.min(a, b), to: Math.max(a, b), unit: 2 }; }
   function sgl(zone, a, b){ return { zone: zone, from: Math.min(a, b), to: Math.max(a, b), unit: 1 }; }
 
-  // 1-53 rows: ten double bays, then the narrow 51-53 bay (M, L, H, F, D)
+  // 1-53 rows reading left->right: ten double bays, then the narrow 51-53
+  // bay (M, H, F, D)
   function wmRowUp(zone){
     const out = [];
     for(let n = 1; n <= 46; n += 5) out.push(dbl(zone, n, n + 4));
@@ -2432,7 +2433,8 @@
     return out;
   }
 
-  // 53-1 rows: ten double bays starting at 49, then the narrow 1-3 bay (G, E)
+  // 53-1 rows reading left->right: ten double bays starting at 49, then the
+  // narrow 1-3 bay (L, G, E)
   function wmRowDown(zone){
     const out = [];
     for(let n = 49; n >= 4; n -= 5) out.push(dbl(zone, n, n + 4));
@@ -2541,7 +2543,7 @@
     wmRenderFace('face-NN', wmRowN());
 
     wmRenderFace('face-MM', wmRowUp('M'));
-    wmRenderFace('face-LL', wmRowUp('L'));
+    wmRenderFace('face-LL', wmRowDown('L'));
     wmRenderFace('face-KK', wmRowK());
     wmRenderFace('face-JJ', wmRowJ());
     wmRenderFace('face-HH', wmRowUp('H'));

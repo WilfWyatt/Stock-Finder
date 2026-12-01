@@ -903,6 +903,15 @@
   }
   .wm-summary b{ color:var(--text); }
   .wm-fit{ width:100%; overflow:hidden; position:relative; }
+  /* Gliding between the whole map and a single bay: the window's height and the
+     map's transform are animated together so it reads as one camera move.
+     The class is only on while a glide runs; keep the duration in step with
+     WM_GLIDE_MS in the script. */
+  .wm-fit.wm-anim{ transition:height 380ms cubic-bezier(.22,.8,.22,1); }
+  .wm-fit.wm-anim .wm-inner{ transition:transform 380ms cubic-bezier(.22,.8,.22,1); }
+  @media (prefers-reduced-motion: reduce){
+    .wm-fit.wm-anim, .wm-fit.wm-anim .wm-inner{ transition:none; }
+  }
   .wm-head{ display:flex; align-items:flex-start; gap:10px; }
   .wm-head .wm-summary{ flex:1 1 auto; }
   .wm-zoom-btn{
@@ -2667,13 +2676,24 @@
   }
 
   // The map is drawn at full size, then scaled down to the panel's width.
-  function fitMap(){
-    mapInnerEl.style.transform = 'none';
+  function fitMap(animate){
+    cancelAnimationFrame(mapGlideFrame);
+    // offsetWidth is a layout measurement, so it needs no transform reset here —
+    // and resetting one would make a glide start from the wrong place.
     const natW = mapInnerEl.offsetWidth;
     const natH = mapInnerEl.offsetHeight;
     const avail = mapFitEl.clientWidth;
     if(!natW || !avail) return;
     const scale = Math.min(1, avail / natW);
+    mapInnerEl.classList.remove('wm-zoomed');
+    // A plain fit must not lag behind a rotate or a panel resize, so the
+    // transitions only stay on when this call is itself a glide.
+    if(animate){
+      mapFitEl.classList.add('wm-anim');
+      endMapAnimSoon();
+    }else{
+      mapFitEl.classList.remove('wm-anim');
+    }
     mapInnerEl.style.transform = `scale(${scale})`;
     mapFitEl.style.height = Math.ceil(natH * scale) + 'px';
   }
@@ -2682,6 +2702,30 @@
   let mapFocusZoom = true;          // zoom to the next bay rather than fitting
   const WM_FOCUS_SCALE = 1.5;       // ~24px per bay, instead of ~9px fitted
   const WM_FOCUS_VIEWPORT_H = 260;  // height of the zoomed window, in px
+  const WM_GLIDE_MS = 380;          // keep in step with .wm-anim in the CSS
+  const WM_OPEN_HOLD_MS = 260;      // the whole map is shown for this long first
+  let mapGlideFrame = 0;            // a glide's pending animation frame
+  let mapOpenTimer = 0;             // the glide still to come after opening
+  let mapAnimTimer = 0;
+
+  function endMapAnimSoon(){
+    clearTimeout(mapAnimTimer);
+    mapAnimTimer = setTimeout(() => mapFitEl.classList.remove('wm-anim'), WM_GLIDE_MS + 80);
+  }
+
+  // Opening the map with picks on the list shows the whole map first, so you can
+  // see where it is about to go, then glides in to the next bay.
+  function openMapView(){
+    clearTimeout(mapOpenTimer);
+    mapFocusZoom = false;                  // start fitted...
+    applyMapView({animate:false});
+    if(mapZoomEl.hidden) return;           // nothing on the map to look at
+    mapOpenTimer = setTimeout(() => {
+      if(!mapOpen) return;
+      mapFocusZoom = true;                 // ...then glide in to the first pick
+      applyMapView({animate:true});
+    }, WM_OPEN_HOLD_MS);
+  }
 
   // The item at the top of the list is the next one to go and collect, so
   // that's the bay the map should be looking at.
@@ -2700,13 +2744,22 @@
 
   // Fitted, the map reads as a shape rather than a set of bays, so zoom to the
   // target and show it through a fixed-height window instead of fitting it all.
-  function focusMapOn(cellEl){
-    mapInnerEl.classList.remove('wm-zoomed');
+  function focusMapOn(cellEl, animate){
+    cancelAnimationFrame(mapGlideFrame);
+    // Measure the map untransformed, then put the old transform straight back,
+    // before anything is painted: a half-finished glide would otherwise feed a
+    // shifted position into the next one, leaving the map flat would make it
+    // jump, and the glide needs the old position to start from.
+    const prevTransform = mapInnerEl.style.transform;
+    mapFitEl.classList.remove('wm-anim');
     mapInnerEl.style.transform = 'none';
     const natW = mapInnerEl.offsetWidth;
     const natH = mapInnerEl.offsetHeight;
     const vw = mapFitEl.clientWidth;
-    if(!natW || !natH || !vw || !cellEl) return false;
+    if(!natW || !natH || !vw || !cellEl){
+      mapInnerEl.style.transform = prevTransform;
+      return false;
+    }
 
     const s = WM_FOCUS_SCALE;
     const vh = Math.min(Math.ceil(natH * s), WM_FOCUS_VIEWPORT_H);
@@ -2714,34 +2767,51 @@
     const cellRect = cellEl.getBoundingClientRect();
     const cx = cellRect.left - innerRect.left + cellRect.width / 2;
     const cy = cellRect.top - innerRect.top + cellRect.height / 2;
+    mapInnerEl.style.transform = prevTransform;
+    // Let the restored transform settle before the glide is scheduled, or the
+    // browser animates from the untransformed state that measuring just forced.
+    void mapInnerEl.offsetWidth;
 
-    mapFitEl.style.height = vh + 'px';
     const tx = Math.min(0, Math.max(vw - natW * s, vw / 2 - cx * s));
     const ty = Math.min(0, Math.max(vh - natH * s, vh / 2 - cy * s));
-    mapInnerEl.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
-    mapInnerEl.classList.add('wm-zoomed');
+
+    const zoom = () => {
+      mapFitEl.style.height = vh + 'px';
+      mapInnerEl.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+      mapInnerEl.classList.add('wm-zoomed');
+    };
+    if(!animate){
+      zoom();
+      return true;
+    }
+    // Turn the transitions on and move on the next frame, so it is the fitted
+    // map the browser glides away from rather than a state it never painted.
+    mapFitEl.classList.add('wm-anim');
+    endMapAnimSoon();
+    mapGlideFrame = requestAnimationFrame(zoom);
     return true;
   }
 
-  function applyMapView(){
+  function applyMapView(opts){
+    const animate = !(opts && opts.animate === false);
     if(!mapOpen){
       mapZoomEl.hidden = true;
       return;
     }
     const target = mapFocusTarget();
     mapZoomEl.hidden = !target;
-    const zoomed = !!(mapFocusZoom && target && focusMapOn(target));
-    if(!zoomed){
-      mapInnerEl.classList.remove('wm-zoomed');
-      fitMap();
-    }
+    const zoomed = !!(mapFocusZoom && target && focusMapOn(target, animate));
+    if(!zoomed) fitMap(animate);
     mapZoomEl.textContent = zoomed ? 'Whole map' : 'Zoom to bay';
     mapZoomEl.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
   }
 
+  // Both directions glide: the toggle just decides which end of the move the
+  // map should end up at.
   mapZoomEl.addEventListener('click', () => {
+    clearTimeout(mapOpenTimer);          // a tap now beats the delayed opening glide
     mapFocusZoom = !mapFocusZoom;
-    applyMapView();
+    applyMapView({animate:true});
   });
 
   listMapEl.addEventListener('click', () => {
@@ -2750,12 +2820,13 @@
     listMapEl.classList.toggle('on', mapOpen);
     if(mapOpen){
       updateMapHighlights();
-      applyMapView();
+      openMapView();
     }else{
+      clearTimeout(mapOpenTimer);
       mapZoomEl.hidden = true;
     }
   });
-  window.addEventListener('resize', () => { if(mapOpen) applyMapView(); });
+  window.addEventListener('resize', () => { if(mapOpen) applyMapView({animate:false}); });
 
   listFlipEl.addEventListener('click', () => {
     pickFlip = !pickFlip;
